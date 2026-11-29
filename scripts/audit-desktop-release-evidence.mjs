@@ -170,7 +170,11 @@ for (const target of gateTargets) {
         }
         evidence = JSON.parse(await readFile(evidencePath, 'utf8'));
     } catch (error) {
-        failures.push(`${target.id}: missing or invalid evidence (${error.code || error.message})`);
+        // ENOENT means no native host has collected this evidence yet; any
+        // other failure means a present file the audit refuses to trust.
+        failures.push(error.code === 'ENOENT'
+            ? `${target.id}: evidence not collected (${error.code})`
+            : `${target.id}: missing or invalid evidence (${error.code || error.message})`);
         continue;
     }
 
@@ -212,7 +216,7 @@ for (const target of gateTargets) {
     if (evidence.tools?.pnpm !== '10.12.1') targetFailures.push('pnpm version mismatch');
     if (!/^rustc 1\.96\.0(?:\s|$)/u.test(evidence.tools?.rustc || '')) targetFailures.push('rustc version mismatch');
     if (!/^cargo 1\.96\.0(?:\s|$)/u.test(evidence.tools?.cargo || '')) targetFailures.push('cargo version mismatch');
-    if (evidence.tools?.tauri !== '2.11.4') targetFailures.push('Tauri CLI version mismatch');
+    if (evidence.tools?.tauri !== '2.12.6') targetFailures.push('Tauri CLI version mismatch');
 
     const build = evidence.build;
     if (build?.status !== 'passed') targetFailures.push('production build did not pass');

@@ -140,7 +140,7 @@ C2 由导出抽屉的 `useExportPreview` 持有临时 UI 会话；解码验证�
 
 React 以稳定 layer id 保留每个 Screenshot/Leafer container，层序变化只原位更新映射到 0～1 区间的 Leafer zIndex，不因 zIndex 改变而卸载节点或丢失选择。层序 effect 同时请求既有防抖底图快照更新，使放大镜、模糊和马赛克与最终导出使用相同图片顺序。
 
-Leafer Editor 原生维护单选/多选；节点上的稳定 layer id 把 move/scale/rotate 结果回写 ImageStore。逻辑编组会扩展选择范围，锁定层在画布上不可编辑。当前 LeaferJS 2.2.9 没有项目已安装的吸附 API，因此由 ImageStore 在单图手势结束时完成画布/其他图片边缘和中心吸附。
+Leafer Editor 原生维护单选/多选；节点上的稳定 layer id 把 move/scale/rotate 结果回写 ImageStore。逻辑编组会扩展选择范围，锁定层在画布上不可编辑。当前 LeaferJS 2.3.4 没有项目已安装的吸附 API，因此由 ImageStore 在单图手势结束时完成画布/其他图片边缘和中心吸附。
 
 选择浏览器外框时，会按简洁/标签/极简定义创建 Leafer `Rect`/`Text` 与项目内 SVG 图标节点；标题栏基准高度按样式区分，再乘以 `browserHeaderSize`（50%–200%，默认 100%），地址栏渲染 `browserUrl`。标题高度会从图片可用高度中扣除，保证整个浏览器框仍落在画布布局范围内。选择设备框时，会根据无品牌矢量设备的逻辑坐标计算屏幕开口；旧品牌 ID 只作为兼容别名。HDR 开启后先通过 Canvas 生成增强后的 data URL，再替换图片填充。
 
@@ -198,7 +198,7 @@ IndexedDB 数据库当前为 v2：`projects` 保存草稿文档，`assets` 保�
 
 批量处理复用显式 `target + size`，因此与活动画布的单图下载/复制共享同一实例队列；ZIP 只封装已经通过 MIME、尺寸和资源清理检查的成功 Blob。批量文件名由独立安全命名器生成，不直接使用输入路径。
 
-Leafer 2.2.9 的 `export('canvas')` 返回 `IExportResult`，其中 `result.data` 是 Leafer canvas wrapper，原生 Canvas 位于 `wrapper.view`。图片导出的临时 wrapper 在 Blob 生成后销毁，native backing store 同时归零；Canvas 结果则返回显式、幂等的 `release()`，runtime dispose 会兜底回收未归还 lease。普通格式受 8192 px 单边和 16,777,216 像素硬限制，AVIF 另受 4,194,304 像素限制。AVIF Worker 空闲 1 秒终止，只加载一个同源 WASM；详见 [Phase 7 Web P2](./phase-7-web-p2.md)。
+Leafer 2.3.4 的 `export('canvas')` 返回 `IExportResult`，其中 `result.data` 是 Leafer canvas wrapper，原生 Canvas 位于 `wrapper.view`。图片导出的临时 wrapper 在 Blob 生成后销毁，native backing store 同时归零；Canvas 结果则返回显式、幂等的 `release()`，runtime dispose 会兜底回收未归还 lease。普通格式受 8192 px 单边和 16,777,216 像素硬限制，AVIF 另受 4,194,304 像素限制。AVIF Worker 空闲 1 秒终止，只加载一个同源 WASM；详见 [Phase 7 Web P2](./phase-7-web-p2.md)。
 
 每个 `ScreenHelloRuntime` 都持有自己的 platform。Web/PWA/library 默认使用 `src/platform/browserPlatform.js`，桌面入口注入 `src/platform/desktopPlatform.js`；Store、Service、hook 和资源工具只通过所属 root 使用平台能力，双实例不会共享可变原生 handle。浏览器侧继续统一承载文件/object URL、File System Access、存储、剪贴板、屏幕捕获和下载；不支持系统 picker 时退回 `<input type=file>` 和下载。
 

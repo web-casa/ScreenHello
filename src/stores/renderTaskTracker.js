@@ -1,7 +1,7 @@
 import { batchError } from '@utils/batchContract';
 import { observable, reaction, runInAction } from 'mobx';
 import { exportError, nextExportFrame, waitWithSignal } from '@utils/exportAsync';
-// Verified against Leafer 2.2.9 event constants; avoid importing its DOM/canvas
+// Verified against Leafer 2.3.4 event constants; avoid importing its DOM/canvas
 // platform from a store module (unit consumers do not initialize Canvas).
 const PROPERTY_CHANGE = 'property.change';
 const CHILD_ADD = 'child.add';

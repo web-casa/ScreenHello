@@ -239,6 +239,7 @@ const waitForStablePopup = async (selector, message) => {
     } catch (error) {
         throw new Error(
             `${target.id}: ${message}; last popup state: ${JSON.stringify(lastState)}; ${describeError(error)}`,
+            { cause: error },
         );
     }
 };

@@ -17,6 +17,10 @@ import useSetImg from '@hooks/useSetImg';
 import useKeyboardShortcuts from '@hooks/useKeyboardShortcuts';
 import WorkspaceGuardDialog from '@components/workspace/WorkspaceGuardDialog';
 import DeviceLicenseDialog from '@components/sideBar/DeviceLicenseDialog';
+import CodeCardController from '@components/sideBar/CodeCardController';
+import TextCardController from '@components/sideBar/TextCardController';
+import SceneTemplateController from '@components/sideBar/SceneTemplateController';
+import MotionExportController from '@components/sideBar/MotionExportController';
 import { cn } from '@utils/utils';
 import { createPassiveMessageApi } from '@utils/messageApi';
 import '@style/main.css';
@@ -69,7 +73,7 @@ export const AppContent = observer(function AppContent({ defaultImg, headLeft, h
 
   useEffect(() => {
     if (!defaultImg || safeRecovery) return;
-    getFile(defaultImg, 'dataURL').catch(() => {
+    getFile(defaultImg, 'dataURL', { initial: true }).catch(() => {
       stores.editor.message?.error?.(t('默认图片加载失败，请选择有效图片'));
     });
   }, [defaultImg, getFile, safeRecovery, stores, t]);
@@ -146,6 +150,10 @@ export const AppContent = observer(function AppContent({ defaultImg, headLeft, h
         {contextHolder}
         <WorkspaceGuardDialog />
         <DeviceLicenseDialog />
+        <CodeCardController />
+        <TextCardController />
+        <SceneTemplateController />
+        <MotionExportController />
         <div
           className={cn('polka shoteasy-app flex flex-col overflow-hidden antialiased w-full', boxClassName)}
           data-mode={stores.editor.isDark ? 'dark' : 'light'}

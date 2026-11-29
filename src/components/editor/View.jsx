@@ -4,10 +4,11 @@ import { observer } from 'mobx-react-lite';
 import { App, ResizeEvent, ZoomEvent, DragEvent, PointerEvent, PropertyEvent, Rect, Cursor } from 'leafer-ui';
 import { EditorMoveEvent, EditorScaleEvent, EditorRotateEvent, InnerEditorEvent } from '@leafer-in/editor';
 import '@leafer-in/text-editor';
-import debounce from 'lodash/debounce';
+import { debounce } from '@utils/timing';
 import { addListener, removeListener } from 'resize-detector';
 import { closeHandleUrl, rotateHandleUrl, pencilCursor } from '@utils/editorIconUrls';
 import useStores from '@stores/useStores';
+import { DEFAULT_EFFECTS, shapeNeedsBaseSnapshot } from '@utils/shape/regionEffect';
 import FrameBox from './layers/FrameBox';
 import Screenshot from './layers/Screenshot';
 import Watermark from './layers/Watermark';
@@ -317,9 +318,10 @@ export default observer(function View({ target }) {
                 zIndex: stores.editor.shapes.size + 1,
                 ...size
             };
-            if (type === 'blur') newShape.effect = { strength: 8, cornerRadius: 0 };
-            else if (type === 'mosaic') newShape.effect = { blockSize: 12, cornerRadius: 0 };
-            else if (type === 'spotlight') newShape.effect = { overlayColor: '#ffffff', opacity: 0.5, cornerRadius: 0 };
+            if (type === 'blur') newShape.effect = { ...DEFAULT_EFFECTS.blur };
+            else if (type === 'mosaic') newShape.effect = { ...DEFAULT_EFFECTS.mosaic };
+            else if (type === 'redact') newShape.effect = { ...DEFAULT_EFFECTS.redact };
+            else if (type === 'spotlight') newShape.effect = { ...DEFAULT_EFFECTS.spotlight };
             return newShape;
         }
         app.tree.on(PointerEvent.DOWN, (arg) => {
@@ -383,9 +385,11 @@ export default observer(function View({ target }) {
             stores.editor.addShape(newShape);
         });
         app.tree.on(DragEvent.END, () => {
+            const activeShapeId = shapeId;
+            shapeId = null;
             if (!stores.editor.useTool) return;
-            if (!shapeId) return;
-            const shape = stores.editor.getShape(shapeId);
+            if (!activeShapeId) return;
+            const shape = stores.editor.getShape(activeShapeId);
             if (shape) {
                 if ((shape.width === 0 || shape.height === 0) && !['Slash', 'MoveDownLeft', 'Pencil'].includes(shape.type)) {
                     stores.editor.removeShape(shape);
@@ -394,7 +398,6 @@ export default observer(function View({ target }) {
                     stores.history.commit();
                 }
             }
-            shapeId = null;
             if (stores.editor.useTool !== 'Pencil') stores.editor.setUseTool(null);
         });
         // 监听容器变化
@@ -461,15 +464,15 @@ export default observer(function View({ target }) {
     return (<>
         <FrameBox parent={stores.editor.app.tree} cursor={stores.editor.cursor} {...stores.option.frameConf}>
             {stores.editor.shapesList.map((item) => {
-                const { id, type } = item;
-                const needSnap = type === 'Magnifier' || type === 'blur' || type === 'mosaic';
-            const props = Object.assign({}, item, needSnap ? {snap: stores.editor.snap} : {});
+                const { id } = item;
+                const needSnap = shapeNeedsBaseSnapshot(item);
+                const props = Object.assign({}, item, needSnap ? { snap: stores.editor.snap } : {});
                 return <ShapeLine key={id} {...props} />;
             })}
             {stores.imageStore.list.map((layer) => (
                 <Screenshot key={layer.id} layer={layer} />
             ))}
-            {stores.option.waterImg && <Watermark />}
+            {stores.option.hasActiveWatermark && <Watermark />}
         </FrameBox>
     </>);
 });

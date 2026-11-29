@@ -421,6 +421,35 @@ try {
         throw new Error('desktop-capture-permission-boundary-failed');
     }
 
+    stage = 'stream-write-ipc-boundary';
+    const streamWriteProbe = await driver.executeAsyncScript(`
+        const done = arguments[arguments.length - 1];
+        (async () => {
+            const invoke = window.__TAURI_INTERNALS__.invoke;
+            const call = async (command, args, options) => {
+                try {
+                    const value = await invoke(command, args, options);
+                    return { ok: true, value };
+                } catch (error) {
+                    return { ok: false, error: String(error) };
+                }
+            };
+            const begin = await call('desktop_write_begin', { token: 'invalid-token', expectedSize: 3 });
+            const chunk = await call('desktop_write_chunk', new Uint8Array([1, 2, 3]), {
+                headers: { 'x-screenhello-write-session': 'invalid-session' },
+            });
+            const finish = await call('desktop_write_finish', { sessionId: 'invalid-session' });
+            const abort = await call('desktop_write_abort', { sessionId: 'invalid-session' });
+            done({ begin, chunk, finish, abort });
+        })();
+    `);
+    if (streamWriteProbe?.begin?.ok !== false || streamWriteProbe?.begin?.error !== 'native-file-handle-invalid'
+        || streamWriteProbe?.chunk?.ok !== false || streamWriteProbe?.chunk?.error !== 'native-file-handle-invalid'
+        || streamWriteProbe?.finish?.ok !== false || streamWriteProbe?.finish?.error !== 'native-file-handle-invalid'
+        || streamWriteProbe?.abort?.ok !== true || streamWriteProbe?.abort?.value !== false) {
+        throw new Error(`desktop-stream-write-boundary-failed:${JSON.stringify(streamWriteProbe)}`);
+    }
+
     let nativeCapture = null;
     let captureSourceCount = 0;
     const interactiveCapture = process.env.SCREENHELLO_DESKTOP_CAPTURE_INTERACTIVE === '1';
@@ -558,7 +587,7 @@ try {
     overlayLayouts.menuSurface = await assertThemedSurface(driver, '.shoteasy-command-menu--file .ant-dropdown-menu');
     await fileMenu.click();
 
-    const sizeTrigger = await driver.findElement(By.css('button[aria-label="选择画布尺寸"]'));
+    const sizeTrigger = await driver.findElement(By.css('button.shoteasy-size-trigger[aria-label^="选择画布尺寸"]'));
     stage = 'desktop-size-popover-layout';
     await sizeTrigger.click();
     overlayLayouts.sizePopover = await assertViewportOverlay(driver, '.shoteasy-size-overlay');
@@ -598,6 +627,59 @@ try {
     stage = 'desktop-export-drawer-close';
     await exportCancel.click();
     await driver.wait(async () => !(await driver.findElements(By.css('.shoteasy-export-overlay.ant-drawer'))).length, 10_000);
+
+    const openFileCommand = async (labelFragment) => {
+        const trigger = await driver.findElement(By.xpath("//button[contains(@class,'shoteasy-app-menu__trigger') and normalize-space()='文件']"));
+        await trigger.click();
+        await waitForVisible(driver, '.shoteasy-command-menu--file');
+        const item = await driver.findElement(By.xpath(`//div[contains(@class,'shoteasy-command-menu--file')]//*[@role='menuitem'][contains(.,'${labelFragment}')]`));
+        await item.click();
+    };
+
+    stage = 'desktop-code-card-modal-layout';
+    await openFileCommand('新建代码卡片');
+    overlayLayouts.codeCardModal = await assertViewportOverlay(driver, '.shoteasy-code-card-modal .ant-modal-wrap', { fixed: true });
+    overlayLayouts.codeCardSurface = await assertThemedSurface(driver, '.shoteasy-code-card-modal .ant-modal-container');
+    await driver.wait(async () => await driver.executeScript(`
+        const canvas = document.querySelector('[data-testid="code-card-preview-canvas"]');
+        return Boolean(canvas && canvas.width > 0 && canvas.height > 0);
+    `), 15_000, 'desktop-code-card-preview-not-rendered');
+    const codeCardClose = await waitForVisible(driver, '.shoteasy-code-card-modal .ant-modal-close');
+    await codeCardClose.click();
+    await driver.wait(async () => !(await driver.findElements(By.css('.shoteasy-code-card-modal .ant-modal-wrap'))).length, 10_000);
+
+    stage = 'desktop-template-modal-layout';
+    await openFileCommand('场景模板库');
+    overlayLayouts.templateModal = await assertViewportOverlay(driver, '.shoteasy-template-modal .ant-modal-wrap', { fixed: true });
+    overlayLayouts.templateSurface = await assertThemedSurface(driver, '.shoteasy-template-modal .ant-modal-container');
+    await waitForVisible(driver, '[data-testid="scene-template-grid"]');
+    const templateClose = await waitForVisible(driver, '.shoteasy-template-modal .ant-modal-close');
+    await templateClose.click();
+    await driver.wait(async () => !(await driver.findElements(By.css('.shoteasy-template-modal .ant-modal-wrap'))).length, 10_000);
+
+    stage = 'desktop-motion-modal-layout';
+    await openFileCommand('导出动图');
+    overlayLayouts.motionModal = await assertViewportOverlay(driver, '.shoteasy-motion-modal .ant-modal-wrap', { fixed: true });
+    overlayLayouts.motionSurface = await assertThemedSurface(driver, '.shoteasy-motion-modal .ant-modal-container');
+    await driver.wait(async () => await driver.executeScript(`
+        const canvas = document.querySelector('[data-testid="motion-preview-canvas"]');
+        return Boolean(canvas && canvas.width > 0 && canvas.height > 0);
+    `), 20_000, 'desktop-motion-preview-not-rendered');
+    const motionClose = await waitForVisible(driver, '[data-testid="motion-close"]');
+    await motionClose.click();
+    await driver.wait(async () => !(await driver.findElements(By.css('.shoteasy-motion-modal .ant-modal-wrap'))).length, 10_000);
+
+    stage = 'desktop-privacy-post-modals';
+    const postModalPrivacy = await driver.executeScript(`
+        const privacy = document.querySelector('.shoteasy-desktop-app .shoteasy-privacy-badge');
+        return {
+            privacyLabel: privacy?.getAttribute('aria-label') ?? null,
+            privacyFlagged: privacy?.classList.contains('is-flagged') ?? null,
+        };
+    `);
+    if (postModalPrivacy.privacyFlagged || !postModalPrivacy.privacyLabel?.endsWith('0 B')) {
+        throw new Error(`desktop-privacy-post-modals-invalid:${JSON.stringify(postModalPrivacy)}`);
+    }
 
     stage = 'clipboard-write';
     await driver.executeScript(`(${installDesktopMessageObserver.toString()})()`);
@@ -646,6 +728,7 @@ try {
         rootChildren: await driver.executeScript("return document.querySelector('#root')?.childElementCount ?? 0"),
         clipboardImage: 'written',
         capturePermissionBoundary: 'enforced',
+        streamWriteBoundary: 'enforced',
         codecs: {
             status: 'passed',
             formats: codecs.formats,

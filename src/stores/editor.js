@@ -1,7 +1,8 @@
 import { makeAutoObservable, toJS, action, runInAction } from 'mobx';
-import { maxBy } from 'lodash';
+import { maxBy } from '@utils/timing';
 import '@leafer-in/export';
 import { createDocument, validateDocument, normalizeShape } from '@utils/projectDocument';
+import { convertPrivacyEffect, normalizeEffect, shapeNeedsBaseSnapshot } from '@utils/shape/regionEffect';
 
 export class Editor {
     invalid = false;
@@ -19,9 +20,18 @@ export class Editor {
     _imageReleaseTimer = null;
     _destroyTimer = null;
     _invalidTimer = null;
+    _initialLoadToken = 0;
+    _initialLoadController = null;
     constructor (root) {
         this.root = root;
-        makeAutoObservable(this, { root: false, _invalidTimer: false })
+        makeAutoObservable(this, {
+            root: false,
+            _invalidTimer: false,
+            _initialLoadToken: false,
+            _initialLoadController: false,
+            beginInitialImageLoad: false,
+            cancelInitialImageLoad: false,
+        })
         // 底图快照服务生成完成后写回可观察 snap，驱动放大镜等消费者重绘
         this.root.baseSnapshot.onUpdate = (image) => runInAction(() => { this.snap = image; });
     }
@@ -30,9 +40,9 @@ export class Editor {
         return this.root.imageStore.activeImage;
     }
 
-    /** 当前是否存在依赖底图快照的标注（放大镜、模糊、马赛克；聚光不依赖快照）。 */
+    /** 当前是否存在依赖底图快照的标注（放大镜、模糊、马赛克、磨砂脱敏；聚光与纯色/斜纹脱敏不依赖快照）。 */
     _hasSnapshotConsumer() {
-        return this.shapesList.some((s) => s.type === 'Magnifier' || s.type === 'blur' || s.type === 'mosaic');
+        return this.shapesList.some((s) => shapeNeedsBaseSnapshot(s));
     }
 
     get shapesList() {
@@ -50,12 +60,12 @@ export class Editor {
     }
 
     /**
-     * 当前单选且为区域效果（模糊/马赛克/聚光）的 shape（供右侧「区域效果」属性面板渲染）。
+     * 当前单选且为区域效果（模糊/马赛克/脱敏遮罩/聚光）的 shape（供右侧「区域效果」属性面板渲染）。
      */
     get selectedEffectShape() {
         if (!this.selectedId) return null;
         const shape = this.shapes.get(this.selectedId);
-        return shape && (shape.type === 'blur' || shape.type === 'mosaic' || shape.type === 'spotlight') ? shape : null;
+        return shape && (shape.type === 'blur' || shape.type === 'mosaic' || shape.type === 'redact' || shape.type === 'spotlight') ? shape : null;
     }
 
     get cursor() {
@@ -359,21 +369,68 @@ export class Editor {
     }
 
     /**
-     * 合并更新当前选中区域效果的 effect 参数（模糊强度/马赛克块大小/聚光遮罩颜色与透明度/圆角）。
+     * 合并更新当前选中区域效果的 effect 参数（模糊强度/马赛克块大小/脱敏遮罩样式与颜色/聚光遮罩颜色与透明度/圆角）。
      * 不入历史，由调用方在交互结束（onChangeComplete）时统一 commit。
      */
     setEffectStyle(patch) {
         const shape = this.selectedEffectShape;
         if (!shape) return;
-        const effect = { ...(shape.effect || {}), ...patch };
-        this.updateShape({ ...shape, effect });
+        const effect = normalizeEffect(shape.type, { ...(shape.effect || {}), ...patch });
+        const nextShape = { ...shape, effect };
+        this.updateShape(nextShape);
+        if (shapeNeedsBaseSnapshot(nextShape)) this.createSnap('init');
+    }
+
+    /**
+     * 将当前单选的隐私打码标注（blur / mosaic / redact）无损切换为另一打码类型并可选套用预设参数。
+     * 保留几何位置、尺寸与圆角；调用方按需提交历史。
+     */
+    convertEffectType(targetType, effectOverride = null) {
+        const shape = this.selectedEffectShape;
+        const converted = convertPrivacyEffect(shape, targetType, effectOverride);
+        if (!converted) return false;
+        this.updateShape(converted);
+        if (shapeNeedsBaseSnapshot(converted)) this.createSnap('init');
+        return true;
     }
 
     setClearFun(value) {
         this.clearFun = value;
     }
 
+    beginInitialImageLoad() {
+        this.cancelInitialImageLoad();
+        this._initialLoadToken += 1;
+        const token = this._initialLoadToken;
+        const controller = new AbortController();
+        this._initialLoadController = controller;
+        const startBaseline = this.root.imageStore.baselineRevision;
+        return {
+            token,
+            signal: controller.signal,
+            isCurrent: () => (
+                this._initialLoadToken === token
+                && !controller.signal.aborted
+                && !this.root.isDisposed
+                && this.root.imageStore.baselineRevision === startBaseline
+            ),
+            finish: () => {
+                if (this._initialLoadController === controller) {
+                    this._initialLoadController = null;
+                }
+            },
+        };
+    }
+
+    cancelInitialImageLoad() {
+        this._initialLoadToken += 1;
+        const previous = this._initialLoadController;
+        this._initialLoadController = null;
+        previous?.abort?.();
+    }
+
     clearImg() {
+        this.cancelInitialImageLoad();
         this.root.option.releaseBackgroundAsset();
         this.cancelScheduledImageRelease();
         this.root.imageStore.clearAll({ release: true });
@@ -405,6 +462,7 @@ export class Editor {
 
     /** 销毁整个编辑器实例拥有的运行时资源；不删除 IndexedDB 草稿。 */
     dispose() {
+        this.cancelInitialImageLoad();
         this.cancelScheduledImageRelease();
         clearTimeout(this._invalidTimer);
         this._invalidTimer = null;

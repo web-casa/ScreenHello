@@ -34,6 +34,7 @@ describe('Rust / JavaScript desktop IPC boundaries', () => {
         expect(capture).toMatch(/const MAX_CAPTURE_SOURCES: usize = MAX_MONITORS \+ MAX_WINDOWS;/u);
         expect(desktopContract.DESKTOP_MAX_CAPTURE_SOURCES).toBe(nativeLimit(capture, 'MAX_MONITORS') + nativeLimit(capture, 'MAX_WINDOWS'));
         expect(desktopContract.DESKTOP_FILE_TOKEN_HEADER).toBe(files.match(/const TOKEN_HEADER: &str = "([^"]+)";/u)?.[1]);
+        expect(desktopContract.DESKTOP_WRITE_SESSION_HEADER).toBe(files.match(/const SESSION_HEADER: &str = "([^"]+)";/u)?.[1]);
     });
 });
 
@@ -63,9 +64,40 @@ const createHarness = (invokeImplementation = async () => undefined) => {
 };
 
 describe('desktop platform', () => {
+    it('accepts the explicit ScreenCaptureKit capability without broadening unknown backends', async () => {
+        const { platform, invokeCommand } = createHarness(async () => ({ schemaVersion: 1, backend: 'macos-screen-capture-kit', status: 'ready', sourcePicker: true }));
+        await expect(platform.capture.getCapability()).resolves.toMatchObject({ backend: 'macos-screen-capture-kit', sourcePicker: true });
+        invokeCommand.mockResolvedValue({ schemaVersion: 1, backend: 'arbitrary-native', status: 'ready', sourcePicker: true });
+        await expect(platform.capture.getCapability()).rejects.toThrow();
+    });
+
+    it('treats directory authorization cancellation as cancellation and releases a new save handle', async () => {
+        const { platform, invokeCommand } = createHarness(async (command) => {
+            if (command === 'desktop_choose_save_file') return { status: 'selected', token: tokens[0] };
+            if (command === 'desktop_write_file') throw 'native-file-save-cancelled';
+        });
+        await expect(platform.file.saveWithPicker(new Blob(['image']), { suggestedName: 'image.png' })).resolves.toEqual({ status: 'cancelled' });
+        expect(invokeCommand).toHaveBeenCalledWith('desktop_release_file', { token: tokens[0] });
+        invokeCommand.mockClear();
+        const handle = { platform: 'desktop', token: tokens[0], kind: 'image-png' };
+        await expect(platform.file.saveWithPicker(new Blob(['image']), { handle })).resolves.toEqual({ status: 'cancelled' });
+        expect(invokeCommand).not.toHaveBeenCalledWith('desktop_release_file', expect.anything());
+    });
+
+    it('opens only known help topics and normalizes native errors', async () => {
+        const { platform, invokeCommand } = createHarness();
+        await platform.help.open('help.github');
+        expect(invokeCommand).toHaveBeenCalledWith('desktop_open_help', { topic: 'help.github' });
+        invokeCommand.mockClear();
+        await expect(platform.help.open('https://evil.example')).rejects.toMatchObject({ code: 'desktop-help-topic-invalid' });
+        expect(invokeCommand).not.toHaveBeenCalled();
+        invokeCommand.mockRejectedValue(new Error('/private/system/path'));
+        await expect(platform.help.open('help.github')).rejects.toMatchObject({ code: 'desktop-help-open-failed' });
+    });
     it('preserves only the exact native collision code and releases an unadopted save handle', async () => {
         for (const [nativeError, expectedCode] of [
             ['native-file-exists', 'desktop-file-exists'],
+            ['native-file-directory-invalid', 'desktop-file-directory-invalid'],
             ['/private/native-file-exists/detail', 'desktop-file-write-failed'],
         ]) {
             const { platform, invokeCommand } = createHarness(async (command) => {
@@ -170,6 +202,61 @@ describe('desktop platform', () => {
         expect(invokeCommand.mock.calls.map(([command]) => command)).toEqual([
             'desktop_choose_save_file',
             'desktop_write_file',
+            'desktop_release_file',
+        ]);
+    });
+
+    it('streams payloads larger than the chunk threshold via begin/chunk/finish and aborts on failure', async () => {
+        const chunkBytes = desktopContract.DESKTOP_STREAM_WRITE_CHUNK_BYTES;
+        const largePayload = new Blob([new Uint8Array(chunkBytes + 128)], { type: 'application/zip' });
+        const sessionId = 'e'.repeat(48);
+        const receivedChunks = [];
+        const { platform, invokeCommand } = createHarness(async (command, args, options) => {
+            if (command === 'desktop_choose_save_file') return { status: 'selected', token: tokens[0] };
+            if (command === 'desktop_write_begin') {
+                expect(args).toEqual({ token: tokens[0], expectedSize: largePayload.size });
+                return sessionId;
+            }
+            if (command === 'desktop_write_chunk') {
+                expect(options).toEqual({ headers: { [desktopContract.DESKTOP_WRITE_SESSION_HEADER]: sessionId } });
+                receivedChunks.push(args.byteLength);
+                return undefined;
+            }
+            if (command === 'desktop_write_finish') {
+                expect(args).toEqual({ sessionId });
+                return undefined;
+            }
+            if (command === 'desktop_release_file') return true;
+            throw new Error(`unexpected:${command}`);
+        });
+
+        await expect(platform.export.download(largePayload, 'batch.zip')).resolves.toBeUndefined();
+        expect(receivedChunks).toEqual([chunkBytes, 128]);
+        expect(invokeCommand.mock.calls.map(([command]) => command)).toEqual([
+            'desktop_choose_save_file',
+            'desktop_write_begin',
+            'desktop_write_chunk',
+            'desktop_write_chunk',
+            'desktop_write_finish',
+            'desktop_release_file',
+        ]);
+
+        // Mid-stream failure must call desktop_write_abort and map busy errors cleanly
+        const failing = createHarness(async (command) => {
+            if (command === 'desktop_choose_save_file') return { status: 'selected', token: tokens[0] };
+            if (command === 'desktop_write_begin') return sessionId;
+            if (command === 'desktop_write_chunk') throw 'native-file-write-busy';
+            if (command === 'desktop_write_abort') return true;
+            if (command === 'desktop_release_file') return true;
+            throw new Error(`unexpected:${command}`);
+        });
+        await expect(failing.platform.export.download(largePayload, 'batch.zip'))
+            .rejects.toMatchObject({ code: 'desktop-file-write-busy' });
+        expect(failing.invokeCommand.mock.calls.map(([command]) => command)).toEqual([
+            'desktop_choose_save_file',
+            'desktop_write_begin',
+            'desktop_write_chunk',
+            'desktop_write_abort',
             'desktop_release_file',
         ]);
     });

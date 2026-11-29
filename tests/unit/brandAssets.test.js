@@ -125,11 +125,17 @@ describe('ScreenHello identity assets', () => {
             expect([png.width, png.height, bytes[25]]).toEqual([size, size, 6]);
             expect(png.data[3]).toBe(0);
             let visible = 0;
+            let borderNonTransparent = 0;
+            let firstOpaqueBorder = null;
             for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
                 const alpha = png.data[(y * size + x) * 4 + 3];
-                if (x === 0 || y === 0 || x === size - 1 || y === size - 1) expect(alpha).toBe(0);
+                if ((x === 0 || y === 0 || x === size - 1 || y === size - 1) && alpha !== 0) {
+                    borderNonTransparent++;
+                    firstOpaqueBorder ??= `${file}@(${x},${y})=${alpha}`;
+                }
                 if (alpha > 128) visible++;
             }
+            expect(borderNonTransparent, firstOpaqueBorder || file).toBe(0);
             expect(visible / (size * size)).toBeGreaterThan(0.25);
             expect(visible / (size * size)).toBeLessThan(0.65);
         }

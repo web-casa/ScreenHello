@@ -10,7 +10,7 @@ Phase 1 完成时，当前自动候选 Gate 只覆盖 Linux x64、macOS ARM64 �
 
 ## 版本与配置
 
-桌面发行版本以根目录 `package.json` 的 `version` 为唯一声明来源。`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock` 必须保持相同值；`pnpm audit:desktop:contract` 会拒绝任一处漂移。当前版本为 `1.0.4`。
+桌面发行版本以根目录 `package.json` 的 `version` 为唯一声明来源。`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock` 必须保持相同值；`pnpm audit:desktop:contract` 会拒绝任一处漂移。当前版本为 `1.1.0`。
 
 基础 Tauri 配置继续保持 `bundle.active=false`，避免日常开发意外生成安装包。`src-tauri/tauri.phase9.conf.json` 仅用于当前无签名候选 Gate 打开 bundling。直发签名配置、商店配置和自动更新配置尚未创建，以免把未验收渠道伪装成可用能力。
 
@@ -21,7 +21,7 @@ Phase 1 完成时，当前自动候选 Gate 只覆盖 Linux x64、macOS ARM64 �
 | Linux | x64 | `candidate-gated` / `not-run` | `ubuntu-22.04` | DEB |
 | Linux | arm64 | `candidate-gated` / `not-run` | `ubuntu-22.04-arm` | DEB |
 | macOS | x64 | `candidate-gated` / `not-run` | `macos-15-intel` | DMG |
-| macOS | arm64 | `candidate-gated` / `not-run` | `macos-14` | DMG |
+| macOS | arm64 | `candidate-gated` / `not-run` | `macos-15` | DMG |
 | Windows | x64 | `candidate-gated` / `not-run` | `windows-2025` | NSIS |
 | Windows | arm64 | `candidate-gated` / `not-run` | `windows-11-arm` | NSIS |
 

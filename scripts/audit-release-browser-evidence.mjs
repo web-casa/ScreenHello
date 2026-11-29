@@ -30,7 +30,11 @@ for (const target of matrix.targets) {
     try {
         evidence = JSON.parse(await readFile(path, 'utf8'));
     } catch (error) {
-        failures.push(`${target.id}: missing or invalid evidence (${error.code || error.message})`);
+        // ENOENT means no host has collected this evidence yet; any other
+        // failure means a present file the audit refuses to trust.
+        failures.push(error.code === 'ENOENT'
+            ? `${target.id}: evidence not collected (${error.code})`
+            : `${target.id}: missing or invalid evidence (${error.code || error.message})`);
         continue;
     }
 

@@ -342,7 +342,7 @@ const outputPlan = async (context, value) => {
         await writeFile(output, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o644, flag: 'wx' });
     } catch (error) {
         if (error?.code === 'EEXIST') {
-            throw new Error('desktop-cross-platform-acceptance-output-already-exists');
+            throw new Error('desktop-cross-platform-acceptance-output-already-exists', { cause: error });
         }
         throw error;
     }

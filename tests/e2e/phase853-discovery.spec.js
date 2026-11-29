@@ -152,7 +152,7 @@ test('[Phase 8.5.3] layer thumbnails, summary, drag, keyboard, and buttons share
     const expectedAfterDrag = initialOrder.filter((name) => name !== sourceName);
     expectedAfterDrag.splice(expectedAfterDrag.indexOf(targetName) + 1, 0, sourceName);
     const source = layerList.locator(`[data-layer-name="${sourceName}"]`);
-    const sourceButton = source.getByRole('button');
+    const sourceButton = source.locator('.shoteasy-layer-select');
     const target = layerList.locator(`[data-layer-name="${targetName}"]`);
     await source.dragTo(target, { targetPosition: { x: 20, y: 2 } });
     await expect.poll(() => page.evaluate(() => (

@@ -67,7 +67,7 @@ const createEvidence = (target, scope = 'full') => {
         pnpm: '10.12.1',
         rustc: 'rustc 1.96.0',
         cargo: 'cargo 1.96.0',
-        tauri: '2.11.4',
+        tauri: '2.12.6',
     },
     build: {
         status: 'passed',
@@ -309,5 +309,20 @@ describe('desktop release evidence audit', () => {
         }],
     ])('fails closed for %s', async (_name, mutate) => {
         await expect(withEvidence(mutate, audit)).rejects.toMatchObject({ code: 1 });
+    });
+
+    it('distinguishes uncollected evidence from evidence the audit refuses to trust', async () => {
+        const directory = await mkdtemp(join(tmpdir(), 'screenhello-mixed-evidence-'));
+        try {
+            // One present-but-unparseable file plus absent files for the rest.
+            await writeFile(join(directory, 'linux-x64.json'), '{\n', 'utf8');
+            const rejection = await audit(directory).catch((error) => error);
+            expect(rejection.code).toBe(1);
+            const output = JSON.parse(rejection.stdout);
+            expect(output.failures).toContain('macos-arm64: evidence not collected (ENOENT)');
+            expect(output.failures.some((failure) => failure.startsWith('linux-x64: missing or invalid evidence'))).toBe(true);
+        } finally {
+            await rm(directory, { recursive: true, force: true });
+        }
     });
 });

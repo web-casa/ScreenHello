@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PWA_APP_SHELL_MAX_BYTES, WEB_ICON_FILES, normalizeWebBase, versionWebIconUrl } from '../config/pwaConfig.js';
+import { PWA_APP_SHELL_MAX_BYTES, PWA_PRECACHE_FILE_MAX_BYTES, WEB_ICON_FILES, normalizeWebBase, versionWebIconUrl } from '../config/pwaConfig.js';
 import { readWebIconVersions } from '../config/devFaviconPlugin.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -95,18 +95,22 @@ const forbiddenPrecache = [
     /\.wasm$/,
     /\.worker-[^/]+\.js$/,
     /\.jpe?g$/,
-    /assets\/(?:EmojiPicker|CropperDialog|DrawerBar|BatchExportPanel|BatchRenderSession|batchExportService|workspaceArchive|avifEncoder|webpEncoder)-/,
+    /assets\/(?:EmojiPicker|CropperDialog|CodeCardDialog|TextCardDialog|MotionExportDialog|codeHighlighter|codeCardRenderer|textCardRenderer|perspectiveRenderer|SceneTemplateModal|sceneTemplates|animationPresets|animationFrameRenderer|gifEncoder|watermarkImage|DrawerBar|BatchExportPanel|BatchRenderSession|batchExportService|workspaceArchive|avifEncoder|webpEncoder)-/,
 ];
 for (const url of precacheUrls) {
     if (forbiddenPrecache.some((pattern) => pattern.test(url))) fail(`precache-heavy-${url}`);
 }
 
 let precacheBytes = 0;
+let largestPrecacheFile = { url: null, bytes: 0 };
 for (const url of uniqueUrls) {
     const filename = new globalThis.URL(url, 'https://screenhello.invalid/').pathname.slice(1);
     const target = path.join(outDir, filename);
     if (!exists(filename)) fail(`precache-file-missing-${url}`);
-    precacheBytes += statSync(target).size;
+    const fileBytes = statSync(target).size;
+    if (fileBytes > PWA_PRECACHE_FILE_MAX_BYTES) fail(`precache-file-budget-${url}:${fileBytes}`);
+    if (fileBytes > largestPrecacheFile.bytes) largestPrecacheFile = { url, bytes: fileBytes };
+    precacheBytes += fileBytes;
 }
 if (precacheBytes > PWA_APP_SHELL_MAX_BYTES) fail(`precache-budget-${precacheBytes}`);
 
@@ -129,6 +133,7 @@ console.log(JSON.stringify({
     base: expectedBase,
     precacheEntries: precacheUrls.length,
     precacheBytes,
+    largestPrecacheFile,
     runtimeCache: 'screenhello-runtime-assets-v1',
     workboxRuntime: workboxFiles[0],
 }, null, 2));

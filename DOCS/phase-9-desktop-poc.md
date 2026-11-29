@@ -4,13 +4,13 @@
 
 Phase 9.0 已建立 Tauri 2 桌面壳与最小安全契约；Phase 9.1 接入实例级原生文件与图片剪贴板；Phase 9.2 已接入显示器/窗口/区域截图、固定主屏快捷键、托盘和单实例恢复。桌面端复用现有 React 编辑器、菜单、项目容器、图片校验和导出服务，但使用独立的桌面 HTML/React 入口、`desktopPlatform` 和 `dist-desktop/` 产物；Web 入口继续生成 PWA，library 入口继续保持 `workspace=false` 默认行为。
 
-Phase 9.3 最终公开候选 `4bbe72a1b7ed779375c9ac950219e98769a2bd77` 已取得三平台自动 Gate 通过证据（[Actions run](https://github.com/web-casa/ScreenHello/actions/runs/33950833037)）：Ubuntu 24.04 x64、Windows Server 2025 x64 与 `macos-14` arm64 均完成真实 WebView、640×480 区域 PNG 捕获与编辑器导入、PNG 剪贴板、快捷键注册、托盘创建和第二实例退出，以及无签名 DEB/APP/NSIS、包内检查、CycloneDX SBOM 和 SHA-256 汇总。下载后复算亦通过，Ubuntu 中文字库修复也已由同一最终候选截图验证。此证据不覆盖后续保存覆盖/多实例修复；修改后的候选需自身 run 复验。系统文件对话框、真实托盘、多显示器/DPI/负坐标、Wayland/远程桌面/无显示器和权限仍为人工项，`releaseReady=false`。
+Phase 9.3 最终公开候选 `4bbe72a1b7ed779375c9ac950219e98769a2bd77` 已取得三平台自动 Gate 通过证据（[Actions run](https://github.com/web-casa/ScreenHello/actions/runs/33950833037)）：Ubuntu 24.04 x64、Windows Server 2025 x64 与 `macos-14` arm64 均完成真实 WebView、640×480 区域 PNG 捕获与编辑器导入、PNG 剪贴板、快捷键注册、托盘创建和第二实例退出，以及无签名 DEB/APP/NSIS、包内检查、CycloneDX SBOM 和 SHA-256 汇总。下载后复算亦通过，Ubuntu 中文字库修复也已由同一最终候选截图验证。**注意：该记录为历史快照——随 Tauri 2.12.7 / CLI 2.12.6 升级及后续改动，旧 SHA 桌面发布证据已全部失效**；修改后的候选需在三平台重新运行 Gate 复验（含 Windows NSIS `$PLUGINSDIR` 产物结构、`mac-app-store` / `screen-capture-kit` 真实 macOS 编译与单测）。系统文件对话框、真实托盘、多显示器/DPI/负坐标、Wayland/远程桌面/无显示器和权限仍为人工项，`releaseReady=false`。
 
 ## 技术基线
 
 - Node.js 24.x、pnpm 10.12.1：前端和构建工具，不进入桌面生产运行时。
-- `@tauri-apps/api` 2.11.1、`@tauri-apps/cli` 2.11.4。
-- `tauri` 2.11.5、`tauri-build` 2.6.3、`tauri-plugin-dialog` 2.7.3、`tauri-plugin-clipboard-manager` 2.3.3、`tauri-plugin-global-shortcut` 2.3.2、`tauri-plugin-single-instance` 2.4.4、`xcap` 0.9.8、`getrandom` 0.3.4、`tempfile` 3.27.0、Rust 1.77.2+。
+- `@tauri-apps/api` 2.12.5、`@tauri-apps/cli` 2.12.6。
+- `tauri` 2.12.7、`tauri-build` 2.7.6、`tauri-plugin-dialog` 2.8.4、`tauri-plugin-clipboard-manager` 2.5.0、`tauri-plugin-global-shortcut` 2.4.1、`tauri-plugin-single-instance` 2.5.5、`xcap` 0.9.11、`getrandom` 0.3.4（直接依赖）、`tempfile` 3.27.0、`libc` 0.2.191、`objc2` 0.6.5、Rust MSRV 1.90+（对齐 Tauri 2.12 上游要求；`tauri 2.13.0` 因与 `tauri-plugin-dialog 2.8.4` 存在 `gtk-3` / `gtk-sys 0.18 vs 0.19` 冲突暂缓；当前本地与 CI 均以 Rust 1.96.0 验证，尚未在 1.90.0 单独验证；升级后旧 SHA 桌面发布证据失效需重新生成，且 `mac-app-store` / `screen-capture-kit` 与 Windows NSIS 产物结构需在对应平台 runner 复验）。
 - `Cargo.lock` 与 pnpm lockfile 一起提交，直接版本使用精确 pin。
 - release profile 启用 LTO、单 codegen unit、`opt-level=s`、abort panic 和 strip；Tauri 按 capability 删除未授权 command。
 

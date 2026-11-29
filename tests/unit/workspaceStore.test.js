@@ -376,6 +376,21 @@ describe('WorkspaceStore', () => {
         expect(runtime.testMessages.error).not.toHaveBeenCalled();
     });
 
+    it('keeps a cancelled native save dirty without reporting failure or marking it saved', async () => {
+        const runtime = createRuntime();
+        const handle = { id: 'cancelled-save' };
+        vi.spyOn(browserPlatform.file, 'supportsFileSystemAccess').mockReturnValue(true);
+        vi.spyOn(browserPlatform.file, 'chooseSaveHandle').mockResolvedValue({ status: 'selected', handle });
+        vi.spyOn(browserPlatform.file, 'writeToHandle').mockRejectedValue(Object.assign(new Error('cancelled'), { code: 'export-cancelled' }));
+        const release = vi.spyOn(browserPlatform.file, 'releaseHandle').mockResolvedValue(undefined);
+        const clean = vi.spyOn(runtime.workspace, '_markClean');
+        await expect(runtime.workspace.saveProject()).resolves.toBe(false);
+        expect(clean).not.toHaveBeenCalled();
+        expect(runtime.testMessages.error).not.toHaveBeenCalled();
+        expect(runtime.testMessages.success).not.toHaveBeenCalled();
+        expect(release).toHaveBeenCalledWith(handle);
+    });
+
     it('retains the active desktop project handle and releases replaced or failed handles', async () => {
         const first = { platform: 'desktop', token: 'a'.repeat(48), kind: 'project' };
         const second = { platform: 'desktop', token: 'b'.repeat(48), kind: 'project' };

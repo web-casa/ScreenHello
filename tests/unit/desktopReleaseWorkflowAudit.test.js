@@ -9,6 +9,9 @@ const workflowLf = workflow.replace(/\r\n?/gu, '\n');
 describe('desktop release workflow audit', () => {
     it('accepts the read-only current-candidate gate', () => {
         expect(auditDesktopReleaseWorkflow(workflow, matrix)).toEqual([]);
+        for (const broadPath of ['src/**', 'config/**', 'public/**', 'index.html', 'tests/desktop-ui/**']) {
+            expect(workflow, `pull_request.paths should cover ${broadPath}`).toContain(`      - ${broadPath}\n`);
+        }
     });
 
     it('accepts the same workflow after a Windows CRLF checkout', () => {

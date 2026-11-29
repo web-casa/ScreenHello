@@ -11,11 +11,14 @@ on:
       - .github/workflows/macos-signed-candidate.yml
       - .github/workflows/windows-arm64-signed-candidate.yml
       - .github/workflows/windows-signed-candidate.yml
+      - config/**
       - config/desktop-release-matrix.json
       - config/public-export-manifest.json
       - desktop/**
+      - index.html
       - package.json
       - pnpm-lock.yaml
+      - public/**
       - scripts/audit-desktop-release-contract.mjs
       - scripts/audit-github-actions-supply-chain.mjs
       - scripts/audit-desktop-artifact-provenance-candidate-workflows.mjs
@@ -50,6 +53,7 @@ on:
       - scripts/linux-deb-repository-matrix.mjs
       - scripts/test-desktop-runtime.mjs
       - src-tauri/**
+      - src/**
       - src/desktop/**
       - src/platform/desktopPlatform.js
       - src/utils/avifEncoder.js
@@ -59,6 +63,7 @@ on:
       - src/workers/avifEncoder.worker.js
       - src/workers/pngEncoder.worker.js
       - src/workers/webpEncoder.worker.js
+      - tests/desktop-ui/**
       - tests/unit/desktop*.test.js
       - tests/unit/desktopArtifactProvenance.test.js
       - tests/unit/desktopArtifactProvenanceCandidateWorkflowAudit.test.js

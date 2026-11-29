@@ -1,20 +1,15 @@
-/* 为 docs 站产物的内联脚本/样式计算 CSP hash，并生成 /docs/* 的响应头。
- *
- * 为什么需要：Fumadocs 是客户端 React 应用，Astro 会为每个页面输出
- *   - 3 个内联 <script>（island loader / hydration runtime / 主题初始化）
- *   - 2 个内联 <style>（Astro island 与 Radix scroll-area）
- *   - 若干 style="..." 属性（Fumadocs 布局）
- * 旧内容站是零脚本零内联样式，直接用 `default-src 'none'; style-src 'self'`。
- * 这里保持同等严格度：不放开 'unsafe-inline'，改为逐块 SHA-256 hash，
- * 只有构建产物里确切出现过的内联块才被允许执行。
- *
- * 失败即阻断：若某页出现未被计入的内联块（例如依赖升级引入新脚本），
- * 生成的 hash 与页面不匹配，浏览器会拒绝执行——因此这里同时做一致性校验。 */
+/* 文档页脚本使用构建期 hash 白名单；样式允许组件所需的内联 CSS。
+ * Fumadocs 的网格通过 style 属性定义，Radix 也会在运行时注入 style 标签。
+ * 静态 HTML 的 hash 清单不能覆盖 hydration 后的样式；仅给属性列出 hash
+ * 而不使用 unsafe-hashes 也不会放行属性。样式策略仅用于 /docs/*，
+ * 不放宽脚本、远程样式、连接、对象或 frame 权限。
+ * 保留静态样式清单用于构建一致性检查，不将其视为运行时 CSP 验收。
+ */
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-/** CSP3 下 style 属性由 style-src-attr 管辖；为兼容旧浏览器同时写 style-src。 */
+/** 计算构建产物内联块的完整 SHA-256。 */
 export const cspHash = (source) => `'sha256-${createHash('sha256').update(source, 'utf8').digest('base64')}'`;
 
 const walk = (directory) => readdirSync(directory).flatMap((name) => {
@@ -61,15 +56,41 @@ export function collectCspInventory(root) {
 /** 构造 /docs/* 的 CSP。仅当确有内联块时才追加 hash，避免空指令。 */
 export function buildDocsCsp(hashes) {
     const scriptSrc = ["'self'", ...hashes.scripts].join(' ');
-    const styleSrc = ["'self'", ...hashes.styles, ...hashes.attributes].join(' ');
     return [
         "default-src 'none'",
         "img-src 'self'",
         `script-src ${scriptSrc}`,
-        `style-src ${styleSrc}`,
+        // Do not combine unsafe-inline with hashes: browsers then ignore unsafe-inline.
+        "style-src 'self' 'unsafe-inline'",
         "font-src 'self'",
         "base-uri 'none'",
         "frame-ancestors 'none'",
+        "form-action 'none'",
+    ].join('; ');
+}
+
+/**
+ * 构造编辑器页面（/、/index.html、/404.html）的最小权限 CSP：
+ * - 允许本地 WASM 编解码（'wasm-unsafe-eval'）与本地 Worker/Blob/Data URL；
+ * - 允许 getDisplayMedia / MediaRecorder 本地视频流（media-src 'self' blob:）与 PWA manifest；
+ * - 禁止 unsafe-inline 脚本、禁止 unsafe-eval、禁止远程 connect-src / frame-src / object-src / frame-ancestors。
+ */
+export function buildEditorCsp(scriptHashes = []) {
+    const scriptSrc = ["'self'", "'wasm-unsafe-eval'", ...scriptHashes].join(' ');
+    return [
+        "default-src 'self'",
+        `script-src ${scriptSrc}`,
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' blob: data:",
+        "media-src 'self' blob:",
+        "font-src 'self' data:",
+        "connect-src 'self' blob: data:",
+        "worker-src 'self' blob:",
+        "manifest-src 'self'",
+        "object-src 'none'",
+        "frame-src 'none'",
+        "frame-ancestors 'none'",
+        "base-uri 'self'",
         "form-action 'none'",
     ].join('; ');
 }

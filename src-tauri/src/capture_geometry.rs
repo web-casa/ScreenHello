@@ -1,5 +1,4 @@
-//! Checked logical-point to output-pixel conversion for ScreenCaptureKit.
-#[cfg(any(test, all(target_os = "macos", feature = "screen-capture-kit")))]
+//! Checked logical-point to output-pixel conversion for screen capture.
 pub(crate) fn pixel_dimensions(
     width: f64,
     height: f64,

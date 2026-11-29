@@ -1,5 +1,7 @@
 import { makeAutoObservable } from 'mobx';
 import { MAX_PROJECT_IMAGES, normalizeProjectImage } from '@utils/projectDocument';
+import { PROJECT_CODE_CARDS_MAX_BYTES, estimateProjectCodeCardBytes } from '@utils/codeCardSchema';
+import { PROJECT_MANIFEST_SOFT_LIMIT_BYTES, estimateSerializedManifestBytes } from '@utils/textCardSchema';
 
 export const MAX_PROJECT_IMAGE_PIXELS = 120_000_000;
 const SNAP_THRESHOLD = 8;
@@ -142,6 +144,8 @@ export class ImageStore {
                 zIndex: startIndex + index,
                 locked: false,
                 groupId: null,
+                ...(value.codeCard ? { codeCard: value.codeCard } : {}),
+                ...(value.textCard && !value.codeCard ? { textCard: value.textCard } : {}),
             }, startIndex + index);
         });
         this._assertBudget(startIndex + nextLayers.length, nextResources);
@@ -186,8 +190,9 @@ export class ImageStore {
     /**
      * 只替换指定的当前图层资源，并把动作作为一步历史提交。
      * 新资源使用新的 assetId；旧资源由 History 在最后一个引用快照淘汰后统一回收。
+     * codeCard / textCard 三态约定：undefined 保留原图层元数据；null 显式清除；对象则更新。
      */
-    replaceActiveResource(value, { targetId = this.activeId, commit = true } = {}) {
+    replaceActiveResource(value, { targetId = this.activeId, commit = true, codeCard, textCard } = {}) {
         if (this.root.isDisposed) throw Object.assign(new Error('runtime-disposed'), { code: 'runtime-disposed' });
         const target = targetId ? this.layers.get(targetId) : null;
         if (!target) throw Object.assign(new Error('image-target-missing'), { code: 'image-target-missing' });
@@ -198,15 +203,29 @@ export class ImageStore {
         nextResources.set(assetId, resource);
         this._assertBudget(this.layers.size, nextResources);
 
-        this.resources = nextResources;
-        this.layers.set(target.id, normalizeProjectImage({
+        const nextRaw = {
             ...target,
             assetId,
             width: resource.width,
             height: resource.height,
             type: resource.type,
             name: resource.name,
-        }));
+        };
+        if (codeCard === null) {
+            delete nextRaw.codeCard;
+        } else if (codeCard !== undefined) {
+            nextRaw.codeCard = codeCard;
+            delete nextRaw.textCard;
+        }
+        if (textCard === null) {
+            delete nextRaw.textCard;
+        } else if (textCard !== undefined) {
+            nextRaw.textCard = textCard;
+            delete nextRaw.codeCard;
+        }
+
+        this.resources = nextResources;
+        this.layers.set(target.id, normalizeProjectImage(nextRaw));
         this.resourceRevision += 1;
         this.root.editor.snap = null;
         this.root.baseSnapshot.invalidate();
@@ -280,10 +299,11 @@ export class ImageStore {
         });
         this._assertBudget(next.length, this.resources);
         this.layers = new Map(clampOrder(next).map((layer) => [layer.id, layer]));
-        const retainedSelection = this.selectedIds.filter((id) => this.layers.has(id));
-        const fallbackId = previousActiveId && this.layers.has(previousActiveId)
+        const isVisibleLayer = (layer) => Boolean(layer && layer.visible !== false);
+        const retainedSelection = this.selectedIds.filter((id) => isVisibleLayer(this.layers.get(id)));
+        const fallbackId = previousActiveId && isVisibleLayer(this.layers.get(previousActiveId))
             ? previousActiveId
-            : this.list[0]?.id;
+            : this.list.find(isVisibleLayer)?.id;
         this.select(retainedSelection.length ? retainedSelection : (fallbackId ? [fallbackId] : []));
     }
 
@@ -292,17 +312,22 @@ export class ImageStore {
     }
 
     select(ids, { expandGroup = true } = {}) {
-        const requested = (Array.isArray(ids) ? ids : [ids]).filter((id) => this.layers.has(id));
+        const isVisibleLayer = (layer) => Boolean(layer && layer.visible !== false);
+        const requested = (Array.isArray(ids) ? ids : [ids]).filter((id) => isVisibleLayer(this.layers.get(id)));
         const expanded = new Set(requested);
         if (expandGroup) {
             requested.forEach((id) => {
                 const groupId = this.layers.get(id)?.groupId;
-                if (groupId) this.list.forEach((layer) => { if (layer.groupId === groupId) expanded.add(layer.id); });
+                if (groupId) {
+                    this.list.forEach((layer) => {
+                        if (layer.groupId === groupId && layer.visible !== false) expanded.add(layer.id);
+                    });
+                }
             });
         }
         this.selectedIds = Array.from(expanded);
         this.activeId = this.selectedIds[0]
-            || (this.activeId && this.layers.has(this.activeId) ? this.activeId : this.list[0]?.id)
+            || (this.activeId && isVisibleLayer(this.layers.get(this.activeId)) ? this.activeId : this.list.find(isVisibleLayer)?.id)
             || null;
         this._syncOptionFromActive();
     }
@@ -330,6 +355,23 @@ export class ImageStore {
         this.layers.set(id, next);
         if (syncOption && id === this.activeId) this._syncOptionFromActive();
         return true;
+    }
+
+    /** 批量更新多个未锁定图层的几何变换（不提交历史，供场景模板原子事务使用）。 */
+    applyLayerTransforms(updates = []) {
+        if (!Array.isArray(updates) || !updates.length) return false;
+        let changed = false;
+        updates.forEach(({ id, transform }) => {
+            const layer = id ? this.layers.get(id) : null;
+            if (!layer || layer.locked || !transform) return;
+            this.layers.set(id, normalizeProjectImage({
+                ...layer,
+                transform: { ...layer.transform, ...transform },
+            }));
+            changed = true;
+        });
+        if (changed) this._syncOptionFromActive();
+        return changed;
     }
 
     setGeometry(id, geometry) {
@@ -406,6 +448,17 @@ export class ImageStore {
         const source = this._editableSelection();
         if (!source.length) return false;
         this._assertBudget(this.layers.size + source.length, this.resources);
+        const projectedLayers = [...this.list, ...source];
+        if (estimateProjectCodeCardBytes(projectedLayers) > PROJECT_CODE_CARDS_MAX_BYTES) {
+            return false;
+        }
+        const currentDoc = this.root.editor?.serializeProject?.();
+        if (currentDoc) {
+            const projectedDoc = { ...currentDoc, images: projectedLayers };
+            if (estimateSerializedManifestBytes(projectedDoc) > PROJECT_MANIFEST_SOFT_LIMIT_BYTES) {
+                return false;
+            }
+        }
         const nextIds = [];
         source.forEach((layer) => {
             const id = createId('image');
@@ -467,6 +520,25 @@ export class ImageStore {
         const locked = !layers.every((layer) => layer.locked);
         layers.forEach((layer) => this.layers.set(layer.id, { ...layer, locked }));
         this.root.history?.commit?.('image:lock');
+        return true;
+    }
+
+    toggleLayerVisibility(id) {
+        const layer = id ? this.layers.get(id) : null;
+        if (!layer) return false;
+        const nextVisible = layer.visible === false;
+        this.layers.set(id, { ...layer, visible: nextVisible });
+        if (!nextVisible && this.selectedIds.includes(id)) {
+            const remaining = this.selectedIds.filter((selectedId) => selectedId !== id);
+            this.select(remaining, { expandGroup: false });
+            const editor = this.root.editor?.app?.editor;
+            if (editor) {
+                const keptNodes = remaining.map((keptId) => this.nodes.get(keptId)).filter(Boolean);
+                if (keptNodes.length) editor.select(keptNodes);
+                else editor.cancel?.();
+            }
+        }
+        this.root.history?.commit?.('image:visibility');
         return true;
     }
 

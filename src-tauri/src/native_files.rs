@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -11,6 +11,7 @@ use tauri::{
     Manager, Runtime, State, WebviewWindow,
 };
 use tauri_plugin_dialog::DialogExt;
+use tempfile::NamedTempFile;
 
 const MAX_PROJECT_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_IMAGE_BYTES: u64 = 48 * 1024 * 1024;
@@ -20,6 +21,10 @@ const MAX_PICKED_IMAGES: usize = 12;
 const MAX_OPEN_TARGETS: usize = 64;
 const TOKEN_LENGTH: usize = 48;
 const TOKEN_HEADER: &str = "x-screenhello-file-token";
+const SESSION_HEADER: &str = "x-screenhello-write-session";
+const MAX_STREAM_CHUNK_BYTES: usize = 8 * 1024 * 1024;
+const MAX_CONCURRENT_WRITE_SESSIONS: usize = 2;
+const MAX_LEGACY_WRITE_INFLIGHT_BYTES: u64 = 256 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -37,6 +42,8 @@ pub(crate) enum SaveKind {
     ImageJpeg,
     ImageWebp,
     ImageAvif,
+    ImageGif,
+    VideoWebm,
     BatchZip,
 }
 
@@ -56,7 +63,9 @@ impl TargetKind {
                 SaveKind::ImagePng
                 | SaveKind::ImageJpeg
                 | SaveKind::ImageWebp
-                | SaveKind::ImageAvif,
+                | SaveKind::ImageAvif
+                | SaveKind::ImageGif
+                | SaveKind::VideoWebm,
             ) => MAX_EXPORT_BYTES,
             Self::Save(SaveKind::BatchZip) => MAX_BATCH_BYTES,
         }
@@ -67,12 +76,43 @@ impl TargetKind {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FileIdentity {
+    #[cfg(unix)]
+    dev: u64,
+    #[cfg(unix)]
+    ino: u64,
+}
+
+fn file_identity(metadata: &fs::Metadata) -> FileIdentity {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        FileIdentity {
+            dev: metadata.dev(),
+            ino: metadata.ino(),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = metadata;
+        FileIdentity {}
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct WriteState {
+    policy: WritePolicy,
+    expected_identity: Option<FileIdentity>,
+}
+
 #[derive(Clone, Debug)]
 struct NativeFileTarget {
     owner: String,
     path: PathBuf,
     kind: TargetKind,
-    write_policy: Arc<Mutex<WritePolicy>>,
+    write_state: Arc<Mutex<WriteState>>,
+    read_handle: Arc<Mutex<Option<File>>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,11 +130,44 @@ impl NativeFileTarget {
         } else {
             WritePolicy::CreateNew
         };
+        let expected_identity = if policy == WritePolicy::ReplaceConfirmed {
+            fs::symlink_metadata(&path)
+                .ok()
+                .filter(|meta| !meta.file_type().is_symlink() && meta.is_file())
+                .map(|meta| file_identity(&meta))
+        } else {
+            None
+        };
         Self {
             owner,
             path,
             kind: TargetKind::Save(kind),
-            write_policy: Arc::new(Mutex::new(policy)),
+            write_state: Arc::new(Mutex::new(WriteState {
+                policy,
+                expected_identity,
+            })),
+            read_handle: Arc::new(Mutex::new(None)),
+        }
+    }
+}
+
+struct StreamWriteSession {
+    owner: String,
+    target: NativeFileTarget,
+    expected_size: u64,
+    written: u64,
+    temporary: NamedTempFile,
+}
+
+struct LegacyWriteBudgetGuard {
+    inflight: Arc<Mutex<u64>>,
+    reserved: u64,
+}
+
+impl Drop for LegacyWriteBudgetGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.inflight.lock() {
+            *guard = guard.saturating_sub(self.reserved);
         }
     }
 }
@@ -102,9 +175,26 @@ impl NativeFileTarget {
 #[derive(Default)]
 pub(crate) struct NativeFileState {
     targets: Mutex<HashMap<String, NativeFileTarget>>,
+    write_sessions: Mutex<HashMap<String, Arc<Mutex<Option<StreamWriteSession>>>>>,
+    inflight_legacy_bytes: Arc<Mutex<u64>>,
 }
 
 impl NativeFileState {
+    fn reserve_legacy_bytes(&self, size: u64) -> Result<LegacyWriteBudgetGuard, String> {
+        let mut inflight = self
+            .inflight_legacy_bytes
+            .lock()
+            .map_err(|_| error_code("native-file-state-unavailable"))?;
+        if inflight.saturating_add(size) > MAX_LEGACY_WRITE_INFLIGHT_BYTES {
+            return Err(error_code("native-file-write-busy"));
+        }
+        *inflight = inflight.saturating_add(size);
+        Ok(LegacyWriteBudgetGuard {
+            inflight: Arc::clone(&self.inflight_legacy_bytes),
+            reserved: size,
+        })
+    }
+
     fn insert_many(&self, entries: Vec<(String, NativeFileTarget)>) -> Result<(), String> {
         let mut targets = self
             .targets
@@ -147,6 +237,106 @@ impl NativeFileState {
         }
         Ok(owned)
     }
+
+    pub(crate) fn clear_owner(&self, owner: &str) -> Result<(), String> {
+        {
+            let mut targets = self
+                .targets
+                .lock()
+                .map_err(|_| error_code("native-file-state-unavailable"))?;
+            targets.retain(|_, target| target.owner != owner);
+        }
+        {
+            let mut sessions = self
+                .write_sessions
+                .lock()
+                .map_err(|_| error_code("native-file-state-unavailable"))?;
+            sessions.retain(|_, slot| {
+                slot.lock()
+                    .ok()
+                    .and_then(|guard| guard.as_ref().map(|session| session.owner != owner))
+                    .unwrap_or(false)
+            });
+        }
+        Ok(())
+    }
+
+    fn insert_stream_session(&self, session: StreamWriteSession) -> Result<String, String> {
+        let mut sessions = self
+            .write_sessions
+            .lock()
+            .map_err(|_| error_code("native-file-state-unavailable"))?;
+        if sessions.len() >= MAX_CONCURRENT_WRITE_SESSIONS {
+            return Err(error_code("native-file-write-busy"));
+        }
+        let session_id = (0..4)
+            .find_map(|_| {
+                let candidate = random_session_token().ok()?;
+                (!sessions.contains_key(&candidate)).then_some(candidate)
+            })
+            .ok_or_else(|| error_code("native-file-state-unavailable"))?;
+        sessions.insert(session_id.clone(), Arc::new(Mutex::new(Some(session))));
+        Ok(session_id)
+    }
+
+    fn get_stream_session(
+        &self,
+        session_id: &str,
+    ) -> Result<Arc<Mutex<Option<StreamWriteSession>>>, String> {
+        let sessions = self
+            .write_sessions
+            .lock()
+            .map_err(|_| error_code("native-file-state-unavailable"))?;
+        sessions
+            .get(session_id)
+            .cloned()
+            .ok_or_else(|| error_code("native-file-handle-invalid"))
+    }
+
+    fn remove_stream_session(
+        &self,
+        session_id: &str,
+        owner: &str,
+    ) -> Result<Option<StreamWriteSession>, String> {
+        let slot = {
+            let mut sessions = self
+                .write_sessions
+                .lock()
+                .map_err(|_| error_code("native-file-state-unavailable"))?;
+            let Some(slot) = sessions.get(session_id) else {
+                return Ok(None);
+            };
+            let owned = slot
+                .lock()
+                .map_err(|_| error_code("native-file-state-unavailable"))?
+                .as_ref()
+                .is_some_and(|session| session.owner == owner);
+            if !owned {
+                return Err(error_code("native-file-handle-invalid"));
+            }
+            sessions.remove(session_id)
+        };
+        let Some(slot) = slot else {
+            return Ok(None);
+        };
+        let session = slot
+            .lock()
+            .map_err(|_| error_code("native-file-state-unavailable"))?
+            .take();
+        Ok(session)
+    }
+}
+
+fn random_session_token() -> Result<String, String> {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut bytes = [0_u8; 24];
+    getrandom::fill(&mut bytes).map_err(|_| error_code("native-file-state-unavailable"))?;
+    let mut token = String::with_capacity(TOKEN_LENGTH);
+    for byte in bytes {
+        token.push(HEX[usize::from(byte >> 4)] as char);
+        token.push(HEX[usize::from(byte & 0x0f)] as char);
+    }
+    Ok(token)
 }
 
 #[derive(Debug, Serialize)]
@@ -217,13 +407,90 @@ fn image_mime(path: &Path) -> Option<&'static str> {
     }
 }
 
+fn open_regular_nofollow(path: &Path) -> Result<(File, fs::Metadata), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        use std::os::unix::io::AsRawFd;
+
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)
+            .map_err(|error| {
+                if error.raw_os_error() == Some(libc::ELOOP) {
+                    error_code("native-file-symlink-rejected")
+                } else {
+                    error_code("native-file-read-failed")
+                }
+            })?;
+        let metadata = file
+            .metadata()
+            .map_err(|_| error_code("native-file-metadata-failed"))?;
+        if !metadata.file_type().is_file() {
+            return Err(error_code("native-file-invalid"));
+        }
+        let fd = file.as_raw_fd();
+        // SAFETY: fd is an owned, open descriptor for a verified regular file.
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+        if flags < 0 {
+            return Err(error_code("native-file-read-failed"));
+        }
+        // SAFETY: Clearing O_NONBLOCK restores standard blocking reads after type verification.
+        if unsafe { libc::fcntl(fd, libc::F_SETFL, flags & !libc::O_NONBLOCK) } < 0 {
+            return Err(error_code("native-file-read-failed"));
+        }
+        Ok((file, metadata))
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+        const FILE_SHARE_ALL: u32 = 0x0000_0001 | 0x0000_0002 | 0x0000_0004;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+
+        let file = OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_ALL)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)
+            .map_err(|_| error_code("native-file-read-failed"))?;
+        let metadata = file
+            .metadata()
+            .map_err(|_| error_code("native-file-metadata-failed"))?;
+        if (metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return Err(error_code("native-file-symlink-rejected"));
+        }
+        if !metadata.is_file() {
+            return Err(error_code("native-file-invalid"));
+        }
+        Ok((file, metadata))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let symlink_meta =
+            fs::symlink_metadata(path).map_err(|_| error_code("native-file-metadata-failed"))?;
+        if symlink_meta.file_type().is_symlink() {
+            return Err(error_code("native-file-symlink-rejected"));
+        }
+        let file = File::open(path).map_err(|_| error_code("native-file-read-failed"))?;
+        let metadata = file
+            .metadata()
+            .map_err(|_| error_code("native-file-metadata-failed"))?;
+        if !metadata.is_file() {
+            return Err(error_code("native-file-invalid"));
+        }
+        Ok((file, metadata))
+    }
+}
+
 fn describe_open_path(
     kind: OpenKind,
     path: PathBuf,
     token: String,
     owner: &str,
 ) -> Result<(PickedFile, NativeFileTarget), String> {
-    let metadata = fs::metadata(&path).map_err(|_| error_code("native-file-metadata-failed"))?;
+    let (file, metadata) = open_regular_nofollow(&path)?;
     if !metadata.is_file() || metadata.len() == 0 {
         return Err(error_code("native-file-invalid"));
     }
@@ -249,6 +516,7 @@ fn describe_open_path(
     if metadata.len() > target_kind.byte_limit() {
         return Err(error_code("native-file-too-large"));
     }
+    let identity = file_identity(&metadata);
     let picked = PickedFile {
         token: token.clone(),
         name: sanitized_name(&path),
@@ -259,35 +527,77 @@ fn describe_open_path(
         owner: owner.to_owned(),
         path,
         kind: target_kind,
-        write_policy: Arc::new(Mutex::new(WritePolicy::ReplaceConfirmed)),
+        write_state: Arc::new(Mutex::new(WriteState {
+            policy: WritePolicy::ReplaceConfirmed,
+            expected_identity: Some(identity),
+        })),
+        read_handle: Arc::new(Mutex::new(Some(file))),
     };
     Ok((picked, target))
 }
 
-fn open_dialog_title(kind: OpenKind) -> &'static str {
+fn open_dialog_title(kind: OpenKind) -> crate::native_locale::NativeTextKey {
+    use crate::native_locale::NativeTextKey;
     match kind {
-        OpenKind::Project => "打开 ScreenHello 项目",
-        OpenKind::Images => "选择本地图片",
+        OpenKind::Project => NativeTextKey::OpenProjectTitle,
+        OpenKind::Images => NativeTextKey::OpenImagesTitle,
     }
 }
 
-fn save_spec(kind: SaveKind) -> (&'static str, &'static str, &'static [&'static str]) {
+fn save_spec(
+    kind: SaveKind,
+) -> (
+    crate::native_locale::NativeTextKey,
+    crate::native_locale::NativeTextKey,
+    &'static [&'static str],
+) {
+    use crate::native_locale::NativeTextKey;
     match kind {
         SaveKind::Project => (
-            "保存 ScreenHello 项目",
-            "ScreenHello 项目",
+            NativeTextKey::SaveProjectTitle,
+            NativeTextKey::FilterProject,
             &["screenhello"],
         ),
         SaveKind::Preset => (
-            "导出 ScreenHello 风格预设",
-            "ScreenHello 风格预设",
+            NativeTextKey::ExportPresetTitle,
+            NativeTextKey::FilterPreset,
             &["screenhello-preset"],
         ),
-        SaveKind::ImagePng => ("导出 PNG 图片", "PNG 图片", &["png"]),
-        SaveKind::ImageJpeg => ("导出 JPEG 图片", "JPEG 图片", &["jpg", "jpeg"]),
-        SaveKind::ImageWebp => ("导出 WebP 图片", "WebP 图片", &["webp"]),
-        SaveKind::ImageAvif => ("导出 AVIF 图片", "AVIF 图片", &["avif"]),
-        SaveKind::BatchZip => ("导出批量图片", "ZIP 压缩包", &["zip"]),
+        SaveKind::ImagePng => (
+            NativeTextKey::ExportPngTitle,
+            NativeTextKey::FilterPng,
+            &["png"],
+        ),
+        SaveKind::ImageJpeg => (
+            NativeTextKey::ExportJpegTitle,
+            NativeTextKey::FilterJpeg,
+            &["jpg", "jpeg"],
+        ),
+        SaveKind::ImageWebp => (
+            NativeTextKey::ExportWebpTitle,
+            NativeTextKey::FilterWebp,
+            &["webp"],
+        ),
+        SaveKind::ImageAvif => (
+            NativeTextKey::ExportAvifTitle,
+            NativeTextKey::FilterAvif,
+            &["avif"],
+        ),
+        SaveKind::ImageGif => (
+            NativeTextKey::ExportGifTitle,
+            NativeTextKey::FilterGif,
+            &["gif"],
+        ),
+        SaveKind::VideoWebm => (
+            NativeTextKey::ExportWebmTitle,
+            NativeTextKey::FilterWebm,
+            &["webm"],
+        ),
+        SaveKind::BatchZip => (
+            NativeTextKey::ExportBatchTitle,
+            NativeTextKey::FilterZip,
+            &["zip"],
+        ),
     }
 }
 
@@ -352,8 +662,7 @@ fn ensure_save_extension(mut path: PathBuf, kind: SaveKind) -> PathBuf {
     path
 }
 
-fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
-    let file = File::open(path).map_err(|_| error_code("native-file-read-failed"))?;
+fn read_bounded_file(file: File, limit: u64) -> Result<Vec<u8>, String> {
     let metadata = file
         .metadata()
         .map_err(|_| error_code("native-file-metadata-failed"))?;
@@ -373,20 +682,83 @@ fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-fn write_atomic(path: &Path, bytes: &[u8], policy: WritePolicy) -> Result<(), String> {
+#[cfg(test)]
+fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
+    let (file, _) = open_regular_nofollow(path)?;
+    read_bounded_file(file, limit)
+}
+
+fn read_target(target: &NativeFileTarget) -> Result<Vec<u8>, String> {
+    let limit = target.kind.byte_limit();
+    let existing = target
+        .read_handle
+        .lock()
+        .map_err(|_| error_code("native-file-state-unavailable"))?
+        .take();
+    if let Some(file) = existing {
+        // Consumes and closes the pre-opened descriptor immediately after reading
+        // so Windows never keeps a sharing lock across subsequent atomic saves.
+        return read_bounded_file(file, limit);
+    }
+    let expected_identity = target
+        .write_state
+        .lock()
+        .map_err(|_| error_code("native-file-state-unavailable"))?
+        .expected_identity;
+    let (file, metadata) = open_regular_nofollow(&target.path)?;
+    if let Some(expected) = expected_identity {
+        if file_identity(&metadata) != expected {
+            return Err(error_code("native-file-target-changed"));
+        }
+    }
+    read_bounded_file(file, limit)
+}
+
+fn verify_replace_target(
+    path: &Path,
+    expected_identity: Option<FileIdentity>,
+) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() {
+                return Err(error_code("native-file-symlink-rejected"));
+            }
+            if !metadata.is_file() {
+                return Err(error_code("native-file-invalid"));
+            }
+            if let Some(expected) = expected_identity {
+                if file_identity(&metadata) != expected {
+                    return Err(error_code("native-file-target-changed"));
+                }
+            }
+            Ok(())
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(error_code("native-file-write-failed")),
+    }
+}
+
+fn create_staging_tempfile(path: &Path) -> Result<NamedTempFile, String> {
     let parent = path
         .parent()
         .filter(|parent| parent.is_dir())
         .ok_or_else(|| error_code("native-file-parent-invalid"))?;
-    let mut temporary = tempfile::Builder::new()
+    tempfile::Builder::new()
         .prefix(".screenhello-")
         .suffix(".tmp")
         .tempfile_in(parent)
-        .map_err(|_| error_code("native-file-write-failed"))?;
-    temporary
-        .write_all(bytes)
-        .and_then(|_| temporary.as_file().sync_all())
-        .map_err(|_| error_code("native-file-write-failed"))?;
+        .map_err(|_| error_code("native-file-write-failed"))
+}
+
+fn persist_staged_tempfile(
+    temporary: NamedTempFile,
+    path: &Path,
+    policy: WritePolicy,
+    expected_identity: Option<FileIdentity>,
+) -> Result<File, String> {
+    if policy == WritePolicy::ReplaceConfirmed {
+        verify_replace_target(path, expected_identity)?;
+    }
     match policy {
         WritePolicy::ReplaceConfirmed => temporary.persist(path),
         WritePolicy::CreateNew => temporary.persist_noclobber(path),
@@ -399,19 +771,61 @@ fn write_atomic(path: &Path, bytes: &[u8], policy: WritePolicy) -> Result<(), St
         } else {
             error_code("native-file-write-failed")
         }
-    })?;
+    })
+}
+
+#[cfg(test)]
+fn write_atomic(path: &Path, bytes: &[u8], policy: WritePolicy) -> Result<File, String> {
+    let mut temporary = create_staging_tempfile(path)?;
+    temporary
+        .write_all(bytes)
+        .and_then(|_| temporary.as_file().sync_all())
+        .map_err(|_| error_code("native-file-write-failed"))?;
+    persist_staged_tempfile(temporary, path, policy, None)
+}
+
+fn commit_staged_to_target(
+    target: &NativeFileTarget,
+    temporary: NamedTempFile,
+) -> Result<(), String> {
+    // Cloned handles share this lock. Keep blocking I/O off the UI thread,
+    // verify target identity before replace, and refresh expected_identity from
+    // the persisted file so subsequent Ctrl+S saves continue working cleanly.
+    let mut state = target
+        .write_state
+        .lock()
+        .map_err(|_| error_code("native-file-state-unavailable"))?;
+    let persisted = persist_staged_tempfile(
+        temporary,
+        &target.path,
+        state.policy,
+        state.expected_identity,
+    )?;
+    let next_identity = persisted.metadata().ok().map(|meta| file_identity(&meta));
+    state.policy = WritePolicy::ReplaceConfirmed;
+    state.expected_identity = next_identity;
     Ok(())
 }
 
 fn write_target(target: &NativeFileTarget, bytes: &[u8]) -> Result<(), String> {
-    // Cloned handles share this lock. Keep blocking I/O off the UI thread and
-    // promote only after success so normal subsequent project saves still work.
-    let mut policy = target
-        .write_policy
+    let mut state = target
+        .write_state
         .lock()
         .map_err(|_| error_code("native-file-state-unavailable"))?;
-    write_atomic(&target.path, bytes, *policy)?;
-    *policy = WritePolicy::ReplaceConfirmed;
+    let mut temporary = create_staging_tempfile(&target.path)?;
+    temporary
+        .write_all(bytes)
+        .and_then(|_| temporary.as_file().sync_all())
+        .map_err(|_| error_code("native-file-write-failed"))?;
+    let persisted = persist_staged_tempfile(
+        temporary,
+        &target.path,
+        state.policy,
+        state.expected_identity,
+    )?;
+    let next_identity = persisted.metadata().ok().map(|meta| file_identity(&meta));
+    state.policy = WritePolicy::ReplaceConfirmed;
+    state.expected_identity = next_identity;
     Ok(())
 }
 
@@ -452,11 +866,17 @@ pub(crate) async fn desktop_pick_files<R: Runtime>(
             ));
     dialog = match kind {
         OpenKind::Project => dialog.add_filter(
-            crate::native_locale::text(window.app_handle(), "ScreenHello 项目"),
+            crate::native_locale::text(
+                window.app_handle(),
+                crate::native_locale::NativeTextKey::FilterProject,
+            ),
             &["screenhello"],
         ),
         OpenKind::Images => dialog.add_filter(
-            crate::native_locale::text(window.app_handle(), "图片"),
+            crate::native_locale::text(
+                window.app_handle(),
+                crate::native_locale::NativeTextKey::FilterImages,
+            ),
             &["png", "jpg", "jpeg", "bmp", "gif", "webp"],
         ),
     };
@@ -511,12 +931,11 @@ pub(crate) async fn desktop_read_file<R: Runtime>(
     if matches!(target.kind, TargetKind::Save(_)) {
         return Err(error_code("native-file-handle-invalid"));
     }
-    let path = target.path.clone();
-    let limit = target.kind.byte_limit();
-    let bytes = tauri::async_runtime::spawn_blocking(move || read_bounded(&path, limit))
+    let read_once = target.kind.read_once();
+    let bytes = tauri::async_runtime::spawn_blocking(move || read_target(&target))
         .await
         .map_err(|_| error_code("native-file-read-failed"))??;
-    if target.kind.read_once() {
+    if read_once {
         state.release_owned(&token, &owner)?;
     }
     Ok(Response::new(bytes))
@@ -587,6 +1006,13 @@ fn validate_save_directory(path: &Path, selected: Option<&Path>) -> Result<(), S
     if !directory.is_dir() || directory != parent {
         return Err(error_code("native-file-directory-invalid"));
     }
+    let parent_meta =
+        fs::metadata(&parent).map_err(|_| error_code("native-file-parent-invalid"))?;
+    let dir_meta =
+        fs::metadata(&directory).map_err(|_| error_code("native-file-directory-invalid"))?;
+    if file_identity(&parent_meta) != file_identity(&dir_meta) {
+        return Err(error_code("native-file-directory-invalid"));
+    }
     Ok(())
 }
 
@@ -605,7 +1031,7 @@ async fn authorize_save_directory<R: Runtime>(
         .set_directory(parent)
         .set_title(crate::native_locale::text(
             window.app_handle(),
-            "请选择目标文件所在文件夹，以授权安全保存",
+            crate::native_locale::NativeTextKey::AuthorizeSaveDirectory,
         ));
     let selected = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
         .await
@@ -649,15 +1075,160 @@ pub(crate) async fn desktop_write_file<R: Runtime>(
         authorize_save_directory(&window, &target.path).await?;
         // The UI may have released or replaced its handle while the panel was open.
         let current = state.get_owned(&token, &owner)?;
-        if !Arc::ptr_eq(&current.write_policy, &target.write_policy) {
+        if !Arc::ptr_eq(&current.write_state, &target.write_state) {
             return Err(error_code("native-file-handle-invalid"));
         }
     }
+    let _budget = state.reserve_legacy_bytes(bytes.len() as u64)?;
     let data = bytes.clone();
     tauri::async_runtime::spawn_blocking(move || write_target(&target, &data))
         .await
         .map_err(|_| error_code("native-file-write-failed"))??;
     Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn desktop_write_begin<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, NativeFileState>,
+    token: String,
+    expected_size: u64,
+) -> Result<String, String> {
+    if !valid_token(&token) {
+        return Err(error_code("native-file-handle-invalid"));
+    }
+    let owner = window.label().to_owned();
+    let target = state.get_owned(&token, &owner)?;
+    if !matches!(target.kind, TargetKind::Project | TargetKind::Save(_)) || expected_size == 0 {
+        return Err(error_code("native-file-write-invalid"));
+    }
+    if expected_size > target.kind.byte_limit() {
+        return Err(error_code("native-file-too-large"));
+    }
+    #[cfg(feature = "mac-app-store")]
+    {
+        authorize_save_directory(&window, &target.path).await?;
+        let current = state.get_owned(&token, &owner)?;
+        if !Arc::ptr_eq(&current.write_state, &target.write_state) {
+            return Err(error_code("native-file-handle-invalid"));
+        }
+    }
+    let path = target.path.clone();
+    let temporary = tauri::async_runtime::spawn_blocking(move || create_staging_tempfile(&path))
+        .await
+        .map_err(|_| error_code("native-file-write-failed"))??;
+    state.insert_stream_session(StreamWriteSession {
+        owner,
+        target,
+        expected_size,
+        written: 0,
+        temporary,
+    })
+}
+
+fn append_stream_chunk_blocking(
+    slot: &Arc<Mutex<Option<StreamWriteSession>>>,
+    owner: &str,
+    chunk: &[u8],
+) -> Result<(), String> {
+    let mut guard = slot
+        .lock()
+        .map_err(|_| error_code("native-file-state-unavailable"))?;
+    let Some(session) = guard.as_mut() else {
+        return Err(error_code("native-file-handle-invalid"));
+    };
+    if session.owner != owner {
+        return Err(error_code("native-file-handle-invalid"));
+    }
+    let next_written = session
+        .written
+        .checked_add(chunk.len() as u64)
+        .filter(|total| *total <= session.expected_size)
+        .ok_or_else(|| error_code("native-file-too-large"))?;
+    session
+        .temporary
+        .write_all(chunk)
+        .map_err(|_| error_code("native-file-write-failed"))?;
+    session.written = next_written;
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn desktop_write_chunk<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, NativeFileState>,
+    request: Request<'_>,
+) -> Result<(), String> {
+    let session_id = request
+        .headers()
+        .get(SESSION_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| valid_token(value))
+        .ok_or_else(|| error_code("native-file-handle-invalid"))?
+        .to_owned();
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(error_code("native-file-request-must-be-raw"));
+    };
+    if bytes.is_empty() || bytes.len() > MAX_STREAM_CHUNK_BYTES {
+        return Err(error_code("native-file-write-invalid"));
+    }
+    let owner = window.label().to_owned();
+    let slot = state.get_stream_session(&session_id)?;
+    let chunk = bytes.clone();
+    let owner_for_task = owner.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        append_stream_chunk_blocking(&slot, &owner_for_task, &chunk)
+    })
+    .await
+    .map_err(|_| error_code("native-file-write-failed"))?;
+    if result.is_err() {
+        let _ = state.remove_stream_session(&session_id, &owner);
+    }
+    result
+}
+
+fn finish_stream_session(session: StreamWriteSession) -> Result<(), String> {
+    if session.written != session.expected_size {
+        return Err(error_code("native-file-write-invalid"));
+    }
+    session
+        .temporary
+        .as_file()
+        .sync_all()
+        .map_err(|_| error_code("native-file-write-failed"))?;
+    commit_staged_to_target(&session.target, session.temporary)
+}
+
+#[tauri::command]
+pub(crate) async fn desktop_write_finish<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, NativeFileState>,
+    session_id: String,
+) -> Result<(), String> {
+    if !valid_token(&session_id) {
+        return Err(error_code("native-file-handle-invalid"));
+    }
+    let owner = window.label().to_owned();
+    let Some(session) = state.remove_stream_session(&session_id, &owner)? else {
+        return Err(error_code("native-file-handle-invalid"));
+    };
+    tauri::async_runtime::spawn_blocking(move || finish_stream_session(session))
+        .await
+        .map_err(|_| error_code("native-file-write-failed"))?
+}
+
+#[tauri::command]
+pub(crate) fn desktop_write_abort<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, NativeFileState>,
+    session_id: String,
+) -> Result<bool, String> {
+    if !valid_token(&session_id) {
+        return Ok(false);
+    }
+    Ok(state
+        .remove_stream_session(&session_id, window.label())?
+        .is_some())
 }
 
 #[tauri::command]
@@ -703,8 +1274,8 @@ mod tests {
         let path = directory.path().join("existing.png");
         fs::write(&path, b"original").unwrap();
         assert_eq!(
-            write_atomic(&path, b"replacement", WritePolicy::CreateNew),
-            Err("native-file-exists".into())
+            write_atomic(&path, b"replacement", WritePolicy::CreateNew).unwrap_err(),
+            "native-file-exists"
         );
         assert_eq!(fs::read(&path).unwrap(), b"original");
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
@@ -833,7 +1404,10 @@ mod tests {
                 write_target(&target, b"new-export").unwrap_err(),
                 "native-file-exists"
             );
-            assert_eq!(*target.write_policy.lock().unwrap(), WritePolicy::CreateNew);
+            assert_eq!(
+                target.write_state.lock().unwrap().policy,
+                WritePolicy::CreateNew
+            );
             assert_eq!(fs::read(&final_path).unwrap(), b"other-original");
             assert_eq!(fs::read(&selected).unwrap(), b"selected-original");
             assert_eq!(fs::read(&legacy_path).unwrap(), b"legacy-original");
@@ -850,10 +1424,13 @@ mod tests {
             SaveKind::Project,
         );
         let cloned_handle = target.clone();
-        assert_eq!(*target.write_policy.lock().unwrap(), WritePolicy::CreateNew);
+        assert_eq!(
+            target.write_state.lock().unwrap().policy,
+            WritePolicy::CreateNew
+        );
         write_target(&target, b"first").unwrap();
         assert_eq!(
-            *cloned_handle.write_policy.lock().unwrap(),
+            cloned_handle.write_state.lock().unwrap().policy,
             WritePolicy::ReplaceConfirmed
         );
         write_target(&cloned_handle, b"second").unwrap();
@@ -897,7 +1474,7 @@ mod tests {
         fs::write(&path, b"old").unwrap();
         let target = NativeFileTarget::for_save("main".into(), path.clone(), SaveKind::Project);
         assert_eq!(
-            *target.write_policy.lock().unwrap(),
+            target.write_state.lock().unwrap().policy,
             WritePolicy::ReplaceConfirmed
         );
         write_target(&target, b"new").unwrap();
@@ -917,7 +1494,10 @@ mod tests {
             write_target(&target, b"data").unwrap_err(),
             "native-file-parent-invalid"
         );
-        assert_eq!(*target.write_policy.lock().unwrap(), WritePolicy::CreateNew);
+        assert_eq!(
+            target.write_state.lock().unwrap().policy,
+            WritePolicy::CreateNew
+        );
     }
 
     #[cfg(unix)]
@@ -995,7 +1575,11 @@ mod tests {
             owner: "main".to_owned(),
             path: PathBuf::from("project.screenhello"),
             kind: TargetKind::Project,
-            write_policy: Arc::new(Mutex::new(WritePolicy::ReplaceConfirmed)),
+            write_state: Arc::new(Mutex::new(WriteState {
+                policy: WritePolicy::ReplaceConfirmed,
+                expected_identity: None,
+            })),
+            read_handle: Arc::new(Mutex::new(None)),
         };
         state
             .insert_many(vec![(TOKEN.to_owned(), target.clone())])
@@ -1012,5 +1596,138 @@ mod tests {
             state.insert_many(entries).unwrap_err(),
             "native-file-handle-limit"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_and_replace_reject_symlinks_fifos_and_external_file_swaps() {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+
+        let directory = tempfile::tempdir().unwrap();
+        let real_file = directory.path().join("real.png");
+        fs::write(&real_file, b"png").unwrap();
+
+        // 1. Symlink open rejected with O_NOFOLLOW -> native-file-symlink-rejected
+        let link_path = directory.path().join("link.png");
+        std::os::unix::fs::symlink(&real_file, &link_path).unwrap();
+        assert_eq!(
+            describe_open_path(OpenKind::Images, link_path, TOKEN.to_owned(), "main").unwrap_err(),
+            "native-file-symlink-rejected"
+        );
+
+        // 2. Named pipe (FIFO) open fails immediately without blocking via O_NONBLOCK
+        let fifo_path = directory.path().join("pipe.png");
+        let c_fifo = CString::new(fifo_path.as_os_str().as_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(c_fifo.as_ptr(), 0o600) }, 0);
+        assert_eq!(
+            describe_open_path(OpenKind::Images, fifo_path, TOKEN.to_owned(), "main").unwrap_err(),
+            "native-file-invalid"
+        );
+
+        // 3. Project open + read consumes fd, first save updates identity, external swap rejects second save
+        let project_path = directory.path().join("work.screenhello");
+        fs::write(&project_path, b"v1").unwrap();
+        let (_, target) = describe_open_path(
+            OpenKind::Project,
+            project_path.clone(),
+            TOKEN.to_owned(),
+            "main",
+        )
+        .unwrap();
+        assert_eq!(read_target(&target).unwrap(), b"v1");
+        assert!(target.read_handle.lock().unwrap().is_none());
+        write_target(&target, b"v2").unwrap();
+        write_target(&target, b"v3").unwrap();
+        assert_eq!(fs::read(&project_path).unwrap(), b"v3");
+
+        // External process replaces the file with a different inode
+        let external = directory.path().join("external.screenhello");
+        fs::write(&external, b"intruder").unwrap();
+        fs::rename(&external, &project_path).unwrap();
+        assert_eq!(
+            write_target(&target, b"v4").unwrap_err(),
+            "native-file-target-changed"
+        );
+        assert_eq!(fs::read(&project_path).unwrap(), b"intruder");
+
+        // External process replaces the target with a symlink
+        fs::remove_file(&project_path).unwrap();
+        std::os::unix::fs::symlink(&real_file, &project_path).unwrap();
+        assert_eq!(
+            write_target(&target, b"v5").unwrap_err(),
+            "native-file-symlink-rejected"
+        );
+        assert_eq!(fs::read(&real_file).unwrap(), b"png");
+    }
+
+    #[test]
+    fn streaming_write_sessions_commit_atomically_enforce_concurrency_and_clean_up_on_abort() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("batch.zip");
+        let target = NativeFileTarget::for_save("main".into(), path.clone(), SaveKind::BatchZip);
+        let state = NativeFileState::default();
+
+        // Streamed write in two chunks
+        let temp = create_staging_tempfile(&path).unwrap();
+        let session_id = state
+            .insert_stream_session(StreamWriteSession {
+                owner: "main".to_owned(),
+                target: target.clone(),
+                expected_size: 10,
+                written: 0,
+                temporary: temp,
+            })
+            .unwrap();
+        let slot = state.get_stream_session(&session_id).unwrap();
+        append_stream_chunk_blocking(&slot, "main", b"hello").unwrap();
+        append_stream_chunk_blocking(&slot, "main", b"world").unwrap();
+        // Exceeding expected_size fails closed
+        assert_eq!(
+            append_stream_chunk_blocking(&slot, "main", b"!").unwrap_err(),
+            "native-file-too-large"
+        );
+        let session = state
+            .remove_stream_session(&session_id, "main")
+            .unwrap()
+            .unwrap();
+        finish_stream_session(session).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"helloworld");
+
+        // Concurrency budget (MAX_CONCURRENT_WRITE_SESSIONS = 2)
+        let s1 = state
+            .insert_stream_session(StreamWriteSession {
+                owner: "main".to_owned(),
+                target: target.clone(),
+                expected_size: 4,
+                written: 0,
+                temporary: create_staging_tempfile(&path).unwrap(),
+            })
+            .unwrap();
+        let _s2 = state
+            .insert_stream_session(StreamWriteSession {
+                owner: "main".to_owned(),
+                target: target.clone(),
+                expected_size: 4,
+                written: 0,
+                temporary: create_staging_tempfile(&path).unwrap(),
+            })
+            .unwrap();
+        assert_eq!(
+            state
+                .insert_stream_session(StreamWriteSession {
+                    owner: "main".to_owned(),
+                    target: target.clone(),
+                    expected_size: 4,
+                    written: 0,
+                    temporary: create_staging_tempfile(&path).unwrap(),
+                })
+                .unwrap_err(),
+            "native-file-write-busy"
+        );
+        // Abort / clear_owner drops temp files cleanly
+        assert!(state.remove_stream_session(&s1, "main").unwrap().is_some());
+        state.clear_owner("main").unwrap();
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
     }
 }

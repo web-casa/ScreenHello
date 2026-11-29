@@ -176,7 +176,7 @@ freely, subject to the following restrictions:
 ## Tauri 2
 
 - Projects: <https://github.com/tauri-apps/tauri>, <https://github.com/tauri-apps/plugins-workspace>
-- Included direct components: `@tauri-apps/api` 2.11.1, `tauri` 2.11.5, `tauri-plugin-dialog` 2.7.3, `tauri-plugin-clipboard-manager` 2.3.3, `tauri-plugin-global-shortcut` 2.3.2, `tauri-plugin-single-instance` 2.4.4
+- Included direct components: `@tauri-apps/api` 2.12.5, `tauri` 2.12.7, `tauri-plugin-dialog` 2.8.4, `tauri-plugin-clipboard-manager` 2.5.0, `tauri-plugin-global-shortcut` 2.4.1, `tauri-plugin-single-instance` 2.5.5
 - Copyright: Copyright (c) 2017 - Present Tauri Apps Contributors
 - License selected for ScreenHello redistribution: MIT (upstream also offers Apache-2.0)
 - Use in ScreenHello: desktop WebView API, Rust application runtime, build tooling, native file dialogs, PNG clipboard writes, global shortcut and single-instance lifecycle
@@ -282,7 +282,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 <!-- license:tempfile-mit:end -->
 
-## xcap 0.9.8
+## xcap 0.9.11
 
 - Project: <https://github.com/nashaofu/xcap>
 - Copyright: Copyright 2024 nashaofu
@@ -291,7 +291,7 @@ DEALINGS IN THE SOFTWARE.
 
 The Apache License 2.0 terms are reproduced once in the `@jsquash` section below; they apply to xcap as well. The xcap copyright notice above is retained separately.
 
-## vite-plugin-pwa 1.3.0
+## vite-plugin-pwa 2.0.0
 
 - Project: <https://github.com/vite-pwa/vite-plugin-pwa>
 - Copyright: Copyright (c) 2020-PRESENT Anthony Fu
@@ -361,14 +361,14 @@ The following packages are used only by maintainers while validating a release
 candidate. They are not bundled into the ScreenHello Web or library artifacts.
 
 <!-- license:selenium-webdriver:start -->
-- `selenium-webdriver` 4.48.0
+- `selenium-webdriver` 4.54.0
 - Project: <https://github.com/SeleniumHQ/selenium>
 - License: Apache License 2.0
 - Use in ScreenHello: W3C WebDriver smoke tests against the pinned minimum-browser matrix
 <!-- license:selenium-webdriver:end -->
 
 <!-- license:axe-playwright:start -->
-- `@axe-core/playwright` 4.13.0
+- `@axe-core/playwright` 4.14.1
 - Project: <https://github.com/dequelabs/axe-core-npm>
 - License: Mozilla Public License 2.0
 - Use in ScreenHello: automated WCAG A/AA checks in the Web release gate
@@ -684,3 +684,35 @@ the repository's code MIT license is not asserted to license these images.
 Local visual approval and the export notice do not resolve that provenance.
 These images are excluded from public source exports. See
 [asset provenance](ASSET_PROVENANCE.md) for model, color and distribution scope.
+
+## gifenc 1.0.3
+
+- Project: <https://github.com/mattdesl/gifenc>
+- Copyright: Copyright (c) 2017 Matt DesLauriers
+- License: MIT
+- Use in ScreenHello: browser-local GIF palette quantization and GIF89a encoding in a dedicated lazy Worker
+
+The complete upstream license text follows.
+
+<!-- license:gifenc-mit:start -->
+The MIT License (MIT)
+Copyright (c) 2017 Matt DesLauriers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
+OR OTHER DEALINGS IN THE SOFTWARE.
+<!-- license:gifenc-mit:end -->

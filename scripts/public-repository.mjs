@@ -315,7 +315,7 @@ export const readPublicManifestAtCommit = async ({
         };
     } catch (error) {
         if (error?.message?.startsWith('public-manifest-')) throw error;
-        throw new Error(`public-export-source-manifest-invalid:${repositoryPath}`);
+        throw new Error(`public-export-source-manifest-invalid:${repositoryPath}`, { cause: error });
     }
 };
 
@@ -395,7 +395,7 @@ const walkFiles = async (root, current = root) => {
 };
 
 const listAuditedFiles = async (root) => {
-    let hasGitMetadata = false;
+    let hasGitMetadata;
     try {
         await access(path.join(root, '.git'), fsConstants.F_OK);
         hasGitMetadata = true;

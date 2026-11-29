@@ -8,7 +8,7 @@ describe('instance-local translations', () => {
     it.each([
         ['de-AT', 'de-DE', 'Datei'], ['es-MX', 'es-ES', 'Archivo'],
         ['pt-BR', 'pt-PT', 'Ficheiro'], ['ko', 'ko-KR', '파일'],
-        ['zh-HK', 'zh-TW', '文件'], ['zh-Hant', 'zh-TW', '文件'],
+        ['zh-HK', 'zh-TW', '檔案'], ['zh-Hant', 'zh-TW', '檔案'],
         ['zh-Hans-TW', 'zh-CN', '文件'],
     ])('normalizes %s and translates without changing content', (input, canonical, fileLabel) => {
         expect(normalizeLocale(input)).toBe(canonical);

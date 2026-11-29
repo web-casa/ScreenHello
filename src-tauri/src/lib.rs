@@ -72,6 +72,11 @@ pub fn run() {
         .manage(desktop_system::DesktopSystemState::default())
         .manage(desktop_exit::DesktopExitState::default())
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                let _ = window
+                    .state::<native_files::NativeFileState>()
+                    .clear_owner(window.label());
+            }
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
@@ -93,6 +98,10 @@ pub fn run() {
             native_files::desktop_read_file,
             native_files::desktop_choose_save_file,
             native_files::desktop_write_file,
+            native_files::desktop_write_begin,
+            native_files::desktop_write_chunk,
+            native_files::desktop_write_finish,
+            native_files::desktop_write_abort,
             native_files::desktop_release_file,
             desktop_capture::desktop_capture_capability,
             desktop_capture::desktop_list_capture_sources,

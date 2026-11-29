@@ -1,6 +1,7 @@
 // ScreenHello 公开文档站：Fumadocs 16 + Astro 7 静态生成。
 // 站点挂载在 /docs/{locale}/{topic}/，默认语言也保留前缀，与旧站的语言优先结构一致。
 // @ts-check
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
@@ -63,7 +64,7 @@ export default defineConfig({
     vite: {
         plugins: [tailwindcss()],
         resolve: {
-            alias: { '@': new URL('./src', import.meta.url).pathname },
+            alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
         },
     },
 });

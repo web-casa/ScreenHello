@@ -14,18 +14,18 @@ const createEvidence = (target) => ({
     schemaVersion: 2,
     target: target.id,
     testedAt: '2026-09-04T00:00:00.000Z',
-    source: target.requiresTrustedSafari ? 'GitHub hosted macos-14 Safari' : target.dockerImage,
+    source: target.requiresTrustedSafari ? 'GitHub hosted macos-15 Safari' : target.dockerImage,
     releaseCandidate: candidate,
     executionEnvironment: target.requiresTrustedSafari ? 'github-hosted-macos' : 'native-amd64',
-    runner: target.requiresTrustedSafari ? 'macos-14' : 'ubuntu-24.04',
+    runner: target.requiresTrustedSafari ? 'macos-15' : 'ubuntu-24.04',
     observed: {
         browserName: target.acceptedBrowserNames[0],
         browserVersion: target.requiresTrustedSafari ? '26.5' : `${target.version.major}.0.0`,
-        platformName: target.requiresTrustedSafari ? 'macOS 14' : 'Linux',
+        platformName: target.requiresTrustedSafari ? 'macOS 15' : 'Linux',
     },
     status: 'passed',
     trustedSafari: target.requiresTrustedSafari || undefined,
-    safariEnvironment: target.requiresTrustedSafari ? 'GitHub hosted macOS 14' : undefined,
+    safariEnvironment: target.requiresTrustedSafari ? 'GitHub hosted macOS 15' : undefined,
     checks: {
         coreEditUndoRedo: true,
         imageExports: [
@@ -68,6 +68,22 @@ const audit = (evidenceDirectory) => execFileAsync(process.execPath, [auditScrip
         SCREENHELLO_BROWSER_EVIDENCE_DIR: evidenceDirectory,
         SCREENHELLO_RELEASE_CANDIDATE: candidate,
     },
+});
+
+describe('uncollected evidence wording', () => {
+    it('distinguishes uncollected evidence from evidence the audit refuses to trust', async () => {
+        const directory = await mkdtemp(join(tmpdir(), 'screenhello-mixed-browser-evidence-'));
+        try {
+            await writeFile(join(directory, `${matrix.targets[0].id}.json`), '{\n', 'utf8');
+            const rejection = await audit(directory).catch((error) => error);
+            expect(rejection.code).toBe(1);
+            const output = JSON.parse(rejection.stdout);
+            expect(output.failures).toContain(`${matrix.targets[1].id}: evidence not collected (ENOENT)`);
+            expect(output.failures.some((failure) => failure.startsWith(`${matrix.targets[0].id}: missing or invalid evidence`))).toBe(true);
+        } finally {
+            await rm(directory, { recursive: true, force: true });
+        }
+    });
 });
 
 describe('browser release evidence audit', () => {

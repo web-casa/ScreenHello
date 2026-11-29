@@ -109,3 +109,56 @@ export function warpImage({ pixels, width, height, outputWidth, outputHeight, co
     }
     return output;
 }
+
+/**
+ * 3D 透视四边形抗锯齿逆单应性投影：在源边缘 1px 处执行平滑羽化，消除斜边锯齿。
+ * 支持最高 2048 边长、4,194,304 像素的有界输出。
+ */
+export function warpPerspectiveImage({ pixels, width, height, outputWidth, outputHeight, corners }) {
+    if (![width, height, outputWidth, outputHeight].every(value => Number.isInteger(value) && value > 0 && value <= 2048)
+        || outputWidth * outputHeight > 4_194_304 || width * height > 4_194_304
+        || !(pixels instanceof Uint8ClampedArray) || pixels.length !== width * height * 4) {
+        throw new Error('Perspective projection budget or pixel buffer invalid');
+    }
+    const matrix = inverseHomography(corners);
+    const output = new Uint8ClampedArray(outputWidth * outputHeight * 4);
+    const left = Math.max(0, Math.floor(Math.min(...corners.map(point => point[0]))) - 2);
+    const right = Math.min(outputWidth, Math.ceil(Math.max(...corners.map(point => point[0]))) + 2);
+    const top = Math.max(0, Math.floor(Math.min(...corners.map(point => point[1]))) - 2);
+    const bottom = Math.min(outputHeight, Math.ceil(Math.max(...corners.map(point => point[1]))) + 2);
+    const featherU = 1 / Math.max(1, width);
+    const featherV = 1 / Math.max(1, height);
+
+    for (let y = top; y < bottom; y++) {
+        for (let x = left; x < right; x++) {
+            const [u, v] = mapPoint(matrix, x + 0.5, y + 0.5);
+            if (!Number.isFinite(u + v) || u < -featherU || u > 1 + featherU || v < -featherV || v > 1 + featherV) continue;
+
+            const edgeU = Math.min(1, Math.min(u + featherU, 1 + featherU - u) / (2 * featherU));
+            const edgeV = Math.min(1, Math.min(v + featherV, 1 + featherV - v) / (2 * featherV));
+            const coverage = Math.max(0, Math.min(1, edgeU * edgeV));
+            if (coverage <= 0) continue;
+
+            const sourceX = Math.max(0, Math.min(width - 1, u * width - 0.5));
+            const sourceY = Math.max(0, Math.min(height - 1, v * height - 0.5));
+            const x0 = Math.floor(sourceX), y0 = Math.floor(sourceY);
+            const x1 = Math.min(width - 1, x0 + 1), y1 = Math.min(height - 1, y0 + 1);
+            const fractionX = sourceX - x0, fractionY = sourceY - y0;
+            const destination = (y * outputWidth + x) * 4;
+
+            for (let channel = 0; channel < 3; channel++) {
+                const upper = pixels[(y0 * width + x0) * 4 + channel] * (1 - fractionX)
+                    + pixels[(y0 * width + x1) * 4 + channel] * fractionX;
+                const lower = pixels[(y1 * width + x0) * 4 + channel] * (1 - fractionX)
+                    + pixels[(y1 * width + x1) * 4 + channel] * fractionX;
+                output[destination + channel] = upper * (1 - fractionY) + lower * fractionY;
+            }
+            const upperA = pixels[(y0 * width + x0) * 4 + 3] * (1 - fractionX)
+                + pixels[(y0 * width + x1) * 4 + 3] * fractionX;
+            const lowerA = pixels[(y1 * width + x0) * 4 + 3] * (1 - fractionX)
+                + pixels[(y1 * width + x1) * 4 + 3] * fractionX;
+            output[destination + 3] = (upperA * (1 - fractionY) + lowerA * fractionY) * coverage;
+        }
+    }
+    return output;
+}

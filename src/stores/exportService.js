@@ -4,6 +4,7 @@ import { browserPlatform } from '../platform/browserPlatform';
 import { normalizeWorkspaceName } from '@utils/stylePreset';
 import { validateExportSettings, exportSettingsKey, MAX_PREVIEW_PIXELS, compressionTimeoutMs, compressedDownloadPixelLimit } from '@utils/exportSettings';
 import { waitWithSignal } from '@utils/exportAsync';
+import { isPerspectiveActive, isPerspectiveBlockedFrame } from '@utils/perspectiveSchema';
 
 export const MAX_EXPORT_EDGE = 8_192;
 export const MAX_EXPORT_PIXELS = 16_777_216;
@@ -129,7 +130,7 @@ const isBlob = (value) => {
 /**
  * 实例级导出服务。
  *
- * Leafer 2.2.9 在插件内部跨 tree 串行导出；这里仍保留实例队列，负责把
+ * Leafer 2.3.4 在插件内部跨 tree 串行导出；这里仍保留实例队列，负责把
  * render、下载/剪贴板副作用、取消和 runtime dispose 纳入同一生命周期。
  */
 export class ExportService {
@@ -318,6 +319,86 @@ export class ExportService {
         }, request.signal, request);
     }
 
+    /**
+     * 动图导出专用实例级通道：
+     * - 复用串行队列、isBusy 状态与失活/销毁自动取消；
+     * - 不订阅 renderTaskTracker.stamp（避免秒级动图编码被背景重绘误打断）、不清空静态预览 _prepared；
+     * - 返回 { promise, cancel }，仅允许按本次任务句柄取消，已进入交付阶段时不可取消。
+     */
+    exportMotion(runner, { requireActive = true, signal } = {}) {
+        if (this._disposed) {
+            return { promise: Promise.reject(exportError('export-cancelled')), cancel: () => false };
+        }
+        if (this.isBusy) {
+            return { promise: Promise.reject(exportError('export-busy')), cancel: () => false };
+        }
+        const controller = new AbortController();
+        const context = {
+            generation: this._generation,
+            signal: controller.signal,
+            controller,
+            requireActive,
+            handingOff: false,
+            motion: true,
+        };
+        const abort = () => {
+            if (!context.handingOff) controller.abort(exportError('export-cancelled'));
+        };
+        signal?.addEventListener('abort', abort, { once: true });
+        if (signal?.aborted) abort();
+        this._contexts.add(context);
+        this._pendingOperations += 1;
+        runInAction(() => this._busyState.set(true));
+
+        const assertCurrent = () => {
+            if (this._disposed || context.generation !== this._generation || controller.signal.aborted) {
+                throw typeof controller.signal.reason?.code === 'string'
+                    ? controller.signal.reason
+                    : exportError('export-cancelled');
+            }
+            if (requireActive && this.root.isActive === false) {
+                throw exportError('export-stale');
+            }
+        };
+
+        const handoff = async (deliverFn) => {
+            assertCurrent();
+            context.handingOff = true;
+            return deliverFn();
+        };
+
+        const operation = this._tail
+            .catch(() => undefined)
+            .then(async () => {
+                assertCurrent();
+                const result = await runner({ signal: controller.signal, assertCurrent, handoff });
+                if (!context.handingOff) assertCurrent();
+                return result;
+            });
+
+        const trackedOperation = operation.catch((error) => {
+            if (!context.handingOff && typeof controller.signal.reason?.code === 'string') {
+                throw controller.signal.reason;
+            }
+            throw error;
+        }).finally(() => {
+            signal?.removeEventListener('abort', abort);
+            this._contexts.delete(context);
+            this._pendingOperations = Math.max(0, this._pendingOperations - 1);
+            runInAction(() => this._busyState.set(this._pendingOperations > 0));
+        });
+        this._tail = trackedOperation.then(() => undefined, () => undefined);
+
+        return {
+            promise: trackedOperation,
+            cancel: () => {
+                if (context.handingOff || controller.signal.aborted) return false;
+                controller.abort(exportError('export-cancelled'));
+                return true;
+            },
+        };
+    }
+
     dispose() {
         if (this._disposed) return;
         this._disposed = true;
@@ -381,6 +462,9 @@ export class ExportService {
             }
             throw error;
         }).finally(() => {
+            if (context.upgradedPerspective) {
+                this.root.option?.setExportPerspectiveRatio?.(null);
+            }
             context.unsubscribe?.();
             signal?.removeEventListener('abort', abort);
             this._contexts.delete(context);
@@ -401,9 +485,19 @@ export class ExportService {
     }
 
     async _prepareScene(request, context) {
-        this._validateRequest(request);
+        const validated = this._validateRequest(request);
         const tree = this._tree(request.target);
         const tracker = request.target ? null : this.root.renderTaskTracker;
+        if (!request.target
+            && validated.ratio > 1
+            && isPerspectiveActive(this.root.option?.perspective3d)
+            && !isPerspectiveBlockedFrame(this.root.option?.frame)) {
+            this.root.option.setExportPerspectiveRatio(validated.ratio);
+            context.upgradedPerspective = true;
+            // Allow React effects to enqueue the higher-resolution perspective projection.
+            await Promise.resolve();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        }
         if (tracker?.waitForExport) context.stamp = await tracker.waitForExport(tree, context.stamp, context.signal);
         this._assertCurrent(context);
     }

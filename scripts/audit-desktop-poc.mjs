@@ -25,9 +25,10 @@ const expectEqual = (actual, expected, id) => {
     if (JSON.stringify(actual) !== JSON.stringify(expected)) failures.push(id);
 };
 
-expectEqual(packageJson.devDependencies?.['@tauri-apps/api'], '2.11.1', 'tauri-api-version-not-pinned');
-expectEqual(packageJson.devDependencies?.['@tauri-apps/cli'], '2.11.4', 'tauri-cli-version-not-pinned');
-expectEqual(packageJson.devDependencies?.['@tauri-apps/plugin-clipboard-manager'], '2.3.3', 'tauri-clipboard-version-not-pinned');
+expectEqual(packageJson.devDependencies?.['@tauri-apps/api'], '2.12.5', 'tauri-api-version-not-pinned');
+expectEqual(packageJson.devDependencies?.['@tauri-apps/cli'], '2.12.6', 'tauri-cli-version-not-pinned');
+expectEqual(packageJson.devDependencies?.['@tauri-apps/plugin-clipboard-manager'], '2.5.0', 'tauri-clipboard-version-not-pinned');
+expectEqual(cargoToml.match(/^rust-version\s*=\s*"(?<version>[^"]+)"\s*$/mu)?.groups?.version, '1.90', 'desktop-rust-msrv-not-pinned');
 const desktopCargoVersion = cargoToml.match(/^version\s*=\s*"(?<version>[^"]+)"\s*$/mu)?.groups?.version;
 const desktopLockVersion = cargoLock.match(/\[\[package\]\]\s*\nname = "screenhello-desktop"\s*\nversion = "(?<version>[^"]+)"/u)?.groups?.version;
 expectEqual(config.version, packageJson.version, 'desktop-tauri-version-source-mismatch');
@@ -46,12 +47,17 @@ expectEqual(capability.windows, ['main'], 'desktop-capability-window-scope-inval
 expectEqual(capability.platforms, ['linux', 'macOS', 'windows'], 'desktop-capability-platform-scope-invalid');
 const expectedCommands = [
     'desktop_environment',
+    'desktop_open_help',
     'desktop_state_status',
     'desktop_set_locale',
     'desktop_pick_files',
     'desktop_read_file',
     'desktop_choose_save_file',
     'desktop_write_file',
+    'desktop_write_begin',
+    'desktop_write_chunk',
+    'desktop_write_finish',
+    'desktop_write_abort',
     'desktop_release_file',
     'desktop_capture_capability',
     'desktop_list_capture_sources',
@@ -67,12 +73,17 @@ const expectedCommands = [
 ];
 const expectedPermissions = [
     'allow-desktop-environment',
+    'allow-desktop-open-help',
     'allow-desktop-state-status',
     'allow-desktop-set-locale',
     'allow-desktop-pick-files',
     'allow-desktop-read-file',
     'allow-desktop-choose-save-file',
     'allow-desktop-write-file',
+    'allow-desktop-write-begin',
+    'allow-desktop-write-chunk',
+    'allow-desktop-write-finish',
+    'allow-desktop-write-abort',
     'allow-desktop-release-file',
     'allow-desktop-capture-capability',
     'allow-desktop-list-capture-sources',
@@ -221,6 +232,7 @@ const cspRequiredDirectives = [
     'connect-src',
     'ipc:',
     'http://ipc.localhost',
+    "media-src 'self' blob:",
     "worker-src 'self' blob:",
     "frame-src 'none'",
     "object-src 'none'",
@@ -258,13 +270,17 @@ expectEqual(
     'desktop-command-handler-missing',
 );
 if (!localeSource.includes('fn desktop_set_locale(')
-    || !localeSource.includes('.set_for_owner(window.label(), locale)?')
+    || !localeSource.includes('.set_for_owner(')
     || !localeSource.includes('if owner != "main"')) failures.push('desktop-locale-boundary-missing');
 for (const command of [
     'desktop_pick_files',
     'desktop_read_file',
     'desktop_choose_save_file',
     'desktop_write_file',
+    'desktop_write_begin',
+    'desktop_write_chunk',
+    'desktop_write_finish',
+    'desktop_write_abort',
     'desktop_release_file',
 ]) {
     if (!new RegExp(`#\\[tauri::command\\][\\s\\S]{0,120}fn ${command}\\b`, 'u').test(nativeFileSource)) {
@@ -379,19 +395,46 @@ if (/println!|dbg!|\.emit\s*\(/u.test(systemSource)
 }
 for (const dependency of [
     'getrandom = "=0.3.4"',
-    'serde_json = "=1.0.151"',
-    'tauri = { version = "=2.11.5", features = ["image-png", "tray-icon"] }',
-    'tauri-build = { version = "=2.6.3", features = [] }',
-    'tauri-plugin-clipboard-manager = "=2.3.3"',
-    'tauri-plugin-dialog = "=2.7.3"',
-    'tauri-plugin-global-shortcut = "=2.3.2"',
-    'tauri-plugin-single-instance = "=2.4.4"',
-    'tauri-plugin-wdio-webdriver = { version = "=1.3.0", optional = true }',
+    'libc = "=0.2.191"',
+    'open = { version = "=5.4.5", features = ["shellexecute-on-windows"] }',
+    'serde = { version = "=1.0.229", features = ["derive"] }',
+    'serde_json = "=1.0.154"',
+    'tauri = { version = "=2.12.7", features = ["image-png", "tray-icon"] }',
+    'tauri-build = { version = "=2.7.6", features = [] }',
+    'tauri-plugin-clipboard-manager = "=2.5.0"',
+    'tauri-plugin-dialog = "=2.8.4"',
+    'tauri-plugin-global-shortcut = "=2.4.1"',
+    'tauri-plugin-single-instance = "=2.5.5"',
+    'tauri-plugin-wdio-webdriver = { version = "=1.5.1", optional = true }',
     'tempfile = "=3.27.0"',
-    'xcap = { version = "=0.9.8", default-features = false }',
-    'objc2-core-graphics = { version = "=0.3.2", default-features = false, features = ["CGWindow"] }',
+    'xcap = { version = "=0.9.11", default-features = false }',
+    'objc2-screen-capture-kit = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "SCShareableContent", "SCStream", "SCScreenshotManager", "block2", "objc2-core-foundation", "objc2-core-graphics"] }',
+    'block2 = { version = "=0.6.2", optional = true }',
+    'objc2 = { version = "=0.6.5", optional = true }',
+    'objc2-foundation = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "NSArray", "NSError"] }',
+    'objc2-core-foundation = { version = "=0.3.2", optional = true }',
+    'objc2-core-graphics = { version = "=0.3.2", default-features = false, features = ["CGWindow", "CGBitmapContext", "CGContext", "CGColorSpace", "CGImage"] }',
 ]) {
     if (!cargoToml.includes(dependency)) failures.push(`desktop-rust-version-not-pinned:${dependency.split(' ')[0]}`);
+}
+const parseSemverTuple = (version) => String(version || '').split('.').slice(0, 3).map((part) => Number.parseInt(part, 10) || 0);
+const isSemverAtLeast = (actual, minimum) => {
+    const a = parseSemverTuple(actual);
+    const b = parseSemverTuple(minimum);
+    for (let i = 0; i < 3; i += 1) {
+        if (a[i] !== b[i]) return a[i] > b[i];
+    }
+    return true;
+};
+for (const [crateName, minVersion] of [
+    ['tokio', '1.53.3'],
+    ['async-executor', '1.14.1'],
+    ['clipboard-win', '5.4.3'],
+]) {
+    const matches = [...cargoLock.matchAll(new RegExp(`\\[\\[package\\]\\]\\s*\\nname = "${crateName}"\\s*\\nversion = "([^"]+)"`, 'gu'))];
+    if (!matches.length || matches.some((match) => !isSemverAtLeast(match[1], minVersion))) {
+        failures.push(`desktop-cargo-lock-security-floor:${crateName}>=${minVersion}`);
+    }
 }
 for (const testDriverBoundary of [
     'default = []',
@@ -465,15 +508,15 @@ if (!desktop.files) failures.push('desktop-build-missing');
 
 console.log(JSON.stringify({
     tauri: {
-        api: '2.11.1',
-        cli: '2.11.4',
-        rust: '2.11.5',
-        build: '2.6.3',
-        dialog: '2.7.3',
-        clipboard: '2.3.3',
-        globalShortcut: '2.3.2',
-        singleInstance: '2.4.4',
-        xcap: '0.9.8',
+        api: '2.12.5',
+        cli: '2.12.6',
+        rust: '2.12.7',
+        build: '2.7.6',
+        dialog: '2.8.4',
+        clipboard: '2.5.0',
+        globalShortcut: '2.4.1',
+        singleInstance: '2.5.5',
+        xcap: '0.9.11',
     },
     capability: capability.identifier,
     permissions: capability.permissions,

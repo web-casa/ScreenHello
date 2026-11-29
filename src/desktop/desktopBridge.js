@@ -1,6 +1,9 @@
 import { Channel, invoke as tauriInvoke } from '@tauri-apps/api/core';
-import { createDesktopToken, isDesktopToken } from './desktopToken';
+import { DESKTOP_BRIDGE_EPOCH, createDesktopToken, isDesktopToken } from './desktopToken';
 import { localeOptions } from '../i18n/locales';
+
+let localeSequence = 0;
+let systemSubscriptionSequence = 0;
 
 export const DESKTOP_ENVIRONMENT_SCHEMA_VERSION = 1;
 const SUPPORTED_PLATFORMS = new Set(['linux', 'macos', 'windows']);
@@ -111,11 +114,10 @@ export const readDesktopSystemStatus = async (invoke = tauriInvoke) => {
     }
 };
 
-export const setDesktopLocale = async (locale, invoke = tauriInvoke) => {
+export const setDesktopLocale = async (locale, invoke = tauriInvoke, { epoch = DESKTOP_BRIDGE_EPOCH } = {}) => {
     if (!localeOptions.some(({ value }) => value === locale)) throw new Error('desktop-locale-invalid');
-    // Native Rust dialogs still expose a bounded bilingual contract. Additional
-    // WebView locales use English there until native catalogs are localized.
-    await invoke('desktop_set_locale', { locale: locale === 'zh-CN' ? 'zh-CN' : 'en-US' });
+    localeSequence += 1;
+    await invoke('desktop_set_locale', { locale, epoch, sequence: localeSequence });
 };
 
 const normalizeSystemEvent = (value) => {
@@ -132,22 +134,30 @@ const normalizeSystemEvent = (value) => {
 
 /**
  * @param {(event: {schemaVersion: number, action: 'capture-primary', source: 'shortcut' | 'tray'}) => void} handler
- * @param {{invoke?: typeof tauriInvoke, ChannelType?: typeof Channel, tokenFactory?: () => string}} [options]
+ * @param {{invoke?: typeof tauriInvoke, ChannelType?: typeof Channel, tokenFactory?: () => string, epoch?: string}} [options]
  */
 export const subscribeDesktopSystemEvents = async (handler, {
     invoke = tauriInvoke,
     ChannelType = Channel,
     tokenFactory = createDesktopToken,
+    epoch = DESKTOP_BRIDGE_EPOCH,
 } = {}) => {
     if (typeof handler !== 'function') throw new Error('desktop-system-handler-invalid');
     const subscriptionToken = tokenFactory();
     if (!isDesktopToken(subscriptionToken)) throw new Error('desktop-system-subscription-invalid');
+    systemSubscriptionSequence += 1;
+    const sequence = systemSubscriptionSequence;
     const channel = new ChannelType((value) => {
         const event = normalizeSystemEvent(value);
         if (event) handler(event);
     });
     try {
-        await invoke('desktop_subscribe_system_events', { subscriptionToken, onEvent: channel });
+        await invoke('desktop_subscribe_system_events', {
+            subscriptionToken,
+            onEvent: channel,
+            epoch,
+            sequence,
+        });
     } catch {
         throw new Error('desktop-system-subscribe-failed');
     }

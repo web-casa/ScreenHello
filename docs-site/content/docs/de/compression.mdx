@@ -1,8 +1,8 @@
 ---
-title: "Komprimierung mit sichtbarem Ergebnis"
-seoTitle: "PNG-, JPG- und WebP-Komprimierung und Export"
-description: "Vergleiche verlustfreie PNG-Optimierung, Farbreduktion, verlustfreies WebP und Qualitätsstufen. ScreenHello zeigt die tatsächliche Dateigröße vor dem Download."
-reviewed: "2026-09-13"
+title: "Komprimierung und lokaler Animations-Export"
+seoTitle: "PNG-, JPG- und WebP-Komprimierung und GIF-Export"
+description: "Vergleiche verlustfreie PNG-Optimierung, Farbreduktion, verlustfreies WebP und Qualitätsstufen sowie lokale GIF89a- und WebM-Mikroanimationen mit klaren Grenzen."
+reviewed: "2026-11-26"
 ---
 
 ## Qualität 100 bedeutet nicht verlustfrei
@@ -26,6 +26,10 @@ Diese Werte prüft der Editor, bevor ein Download startet.
 | Verlustbehaftete Qualität | JPG / WebP: 90 / 80 / 60 |
 | Exportskalierung | 1x, 2x oder 3x |
 | Komprimierungs-Timeout | 30 Sekunden |
+
+### Mikroanimationen und lokaler GIF-/WebM-Export
+
+Wähle aus 5 nahtlosen Schleifen-Animationen (Schweben, Atmen, 3D-Wiegen, Schwenken, Zoomen; 2s, 3s oder 4s bei 15 oder 24 fps). GIF89a wird lokal in einem Web Worker kodiert; WebM steht bereit, sofern MediaRecorder es im Browser unterstützt. Der Export rendert nur die aktuelle Leinwand und ist kein allgemeiner Video-Konverter.
 
 > AVIF gibt es nur als Standardexport: ohne Qualitätsregler und ohne Kompressionsvorschau.
 

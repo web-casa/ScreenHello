@@ -180,12 +180,162 @@ const filterRules = (css, shouldDrop, { filterBody } = {}) => {
     return out;
 };
 
+const LIBRARY_ROOT_SCOPE = ':where(.shoteasy-app, .shoteasy-components, .shoteasy-portal, .radix-themes, [class*="shoteasy-"])';
+
+/** 按顶层逗号切分选择器列表（忽略括号、方括号与引号内部逗号）。 */
+const splitSelectorList = (prelude) => {
+    const parts = [];
+    let current = '';
+    let paren = 0;
+    let bracket = 0;
+    let quote = null;
+    for (let index = 0; index < prelude.length; index += 1) {
+        const char = prelude[index];
+        if (quote) {
+            current += char;
+            if (char === '\\' && index + 1 < prelude.length) {
+                current += prelude[++index];
+                continue;
+            }
+            if (char === quote) quote = null;
+            continue;
+        }
+        if (char === '"' || char === "'") { quote = char; current += char; continue; }
+        if (char === '(') paren += 1;
+        else if (char === ')') paren = Math.max(0, paren - 1);
+        else if (char === '[') bracket += 1;
+        else if (char === ']') bracket = Math.max(0, bracket - 1);
+        if (char === ',' && paren === 0 && bracket === 0) {
+            const trimmed = current.trim();
+            if (trimmed) parts.push(trimmed);
+            current = '';
+            continue;
+        }
+        current += char;
+    }
+    const trimmed = current.trim();
+    if (trimmed) parts.push(trimmed);
+    return parts;
+};
+
+/** 跳过注释与字符串，找到 `from` 之后第一个顶层 `{` 或 `;` 的下标。 */
+const findNextBlockOrStatement = (css, from) => {
+    let index = from;
+    let quote = null;
+    let comment = false;
+    while (index < css.length) {
+        const char = css[index];
+        const next = css[index + 1];
+        if (comment) {
+            if (char === '*' && next === '/') { comment = false; index += 2; continue; }
+            index += 1;
+            continue;
+        }
+        if (quote) {
+            if (char === '\\') { index += 2; continue; }
+            if (char === quote) quote = null;
+            index += 1;
+            continue;
+        }
+        if (char === '/' && next === '*') { comment = true; index += 2; continue; }
+        if (char === '"' || char === "'") { quote = char; index += 1; continue; }
+        if (char === '{' || char === ';') return { index, char };
+        index += 1;
+    }
+    return { index: -1, char: '' };
+};
+
+const stripCssComments = (value) => value.replace(/\/\*[\s\S]*?\*\//g, '').trim();
+
+const rewriteSelectorPrelude = (css, rewriteSelector) => {
+    let out = '';
+    let index = 0;
+    while (index < css.length) {
+        const { index: tokenIndex, char } = findNextBlockOrStatement(css, index);
+        if (tokenIndex < 0) {
+            out += css.slice(index);
+            break;
+        }
+        if (char === ';') {
+            out += css.slice(index, tokenIndex + 1);
+            index = tokenIndex + 1;
+            continue;
+        }
+        const open = tokenIndex;
+        const close = matchCloseBrace(css, open);
+        const prelude = css.slice(index, open);
+        const body = css.slice(open + 1, close);
+        const trimmed = stripCssComments(prelude);
+        if (CONDITIONAL_AT_RULE.test(trimmed)) {
+            const inner = rewriteSelectorPrelude(body, rewriteSelector);
+            if (inner.trim()) out += `${prelude}{${inner}}`;
+        } else if (trimmed.startsWith('@')) {
+            out += `${prelude}{${body}}`;
+        } else {
+            const rewritten = [];
+            for (const selector of splitSelectorList(trimmed)) {
+                const next = rewriteSelector(selector);
+                if (next) rewritten.push(next);
+            }
+            if (rewritten.length) {
+                const leading = prelude.match(/^\s*/)?.[0] ?? '';
+                out += `${leading}${rewritten.join(', ')} {${body}}`;
+            }
+        }
+        index = close + 1;
+    }
+    return out;
+};
+
+/**
+ * 仅用于库产物（NODE_TYPE=lib）：将 Radix tokens.css 中的全局 `:root` / `.light` / `.dark`
+ * 选择器收敛到组件作用域与 `.radix-themes`，禁止覆盖宿主页面的 `:root` CSS 变量。
+ */
+export const scopeRadixTokens = (css) => rewriteSelectorPrelude(css, (selector) => {
+    const clean = selector.replace(/\s+/g, ' ').trim();
+    if (/^:root:where\(:has\(/u.test(clean)) return null;
+    if (clean === ':root') return LIBRARY_ROOT_SCOPE;
+    if (clean === '.light' || clean === '.light-theme') {
+        return `:where(.shoteasy-app, .shoteasy-components, .shoteasy-portal) :is(${clean}), .radix-themes:where(${clean})`;
+    }
+    if (clean === '.dark' || clean === '.dark-theme' || clean === ':is(.dark, .dark-theme)') {
+        return `:where(.shoteasy-app, .shoteasy-components, .shoteasy-portal) :is(.dark, .dark-theme), .radix-themes:where(.dark, .dark-theme)`;
+    }
+    if (/^:is\(\.dark,\s*\.dark-theme\)\s+/u.test(clean)) {
+        return `:where(.shoteasy-app, .shoteasy-components, .shoteasy-portal) ${clean}`;
+    }
+    return selector;
+});
+
+/**
+ * 仅用于库产物最终 CSS：将 Tailwind v4 `@layer theme` / `@layer properties` 等生成的顶层
+ * `:root` / `:host` / `*` / `::backdrop` 规则收敛到 ScreenHello 作用域，保证不污染宿主页面。
+ */
+export const scopeLibraryRootSelectors = (css) => rewriteSelectorPrelude(css, (selector) => {
+    const clean = selector.replace(/\s+/g, ' ').trim();
+    if (clean === ':root' || clean === ':host') return LIBRARY_ROOT_SCOPE;
+    if (clean === '*' || clean === ':before' || clean === '::before'
+        || clean === ':after' || clean === '::after' || clean === '::backdrop') {
+        return `${LIBRARY_ROOT_SCOPE} ${clean}`;
+    }
+    if (/^:root:has\(\.shoteasy-app\[data-mode/u.test(clean)) {
+        return clean.replace(/^:root(?=:has\()/u, 'html').replace(
+            /(\.ant-(?:drawer|modal))(?!-)/g,
+            ':is([class*="shoteasy-"]$1, [class*="shoteasy-"] $1)',
+        );
+    }
+    return selector;
+});
+
 /** 裁剪 tokens.css：丢掉未使用调色板的规则与声明。 */
-export const filterRadixTokens = (css, options) => filterRules(
-    css,
-    (prelude) => shouldDropPaletteRule(prelude, options),
-    { filterBody: filterDeclarations },
-);
+export const filterRadixTokens = (css, options = {}) => {
+    const filtered = filterRules(
+        css,
+        (prelude) => shouldDropPaletteRule(prelude, options),
+        { filterBody: filterDeclarations },
+    );
+    return options.scopeTokens ? scopeRadixTokens(filtered) : filtered;
+};
 
 /** 裁剪 components.css：丢掉未渲染组件的规则。 */
 export const filterRadixComponents = (css, options) => filterRules(css, (prelude) => shouldDropComponentRule(prelude, options));

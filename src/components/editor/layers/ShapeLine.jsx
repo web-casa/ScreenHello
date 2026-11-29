@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Rect, Ellipse, Line, Text, Path, Group, PropertyEvent } from 'leafer-ui';
 import { Arrow } from '@leafer-in/arrow';
-import debounce from 'lodash/debounce';
+import { debounce } from '@utils/timing';
 import { numSvg } from '@utils/utils';
 import Magnifier from '@utils/shape/Magnifier';
 import useStores from '@stores/useStores';
-import { blurSnapshot, mosaicSnapshot, buildSpotlightPath } from '@utils/shape/regionEffect';
+import {
+    blurSnapshot,
+    frostedSnapshot,
+    mosaicSnapshot,
+    buildSpotlightPath,
+    buildStripePatternUrl,
+    DEFAULT_EFFECTS,
+} from '@utils/shape/regionEffect';
 
 const STEP_SIZE = 44;
 const STEP_RADIUS = 16.5;
@@ -163,13 +170,15 @@ export default function ShapeLine({ parent, type, id, width, height, x, y, fill,
                 ...(ts.backgroundColor ? { background: ts.backgroundColor } : {})
             });
         }
-        if (type === 'blur' || type === 'mosaic') {
-            // 区域效果：一个可移动/缩放的 Rect，fill 为底图快照的处理变体（在下方 effect 中异步设置）。
+        if (type === 'blur' || type === 'mosaic' || type === 'redact') {
+            // 隐私打码区域：统一使用 Rect 节点，便于在模糊 / 马赛克 / 脱敏遮罩间无损原地互转。
+            // 初始即写入不透明兜底色，避免快照异步生成期间或失败时透明露底。
             const eff = effect || {};
             return new Rect({
                 ...defaultOption,
                 x, y, width, height,
-                cornerRadius: eff.cornerRadius ?? 0
+                fill: type === 'redact' ? (eff.color || DEFAULT_EFFECTS.redact.color) : DEFAULT_EFFECTS.redact.color,
+                cornerRadius: eff.cornerRadius ?? (type === 'redact' ? DEFAULT_EFFECTS.redact.cornerRadius : 0)
             });
         }
         if (type === 'spotlight') {
@@ -307,33 +316,76 @@ export default function ShapeLine({ parent, type, id, width, height, x, y, fill,
         shape.background = ts.backgroundColor || undefined;
     }, [text, textStyle, fill]);
 
-    // 区域效果（模糊/马赛克，M5.9/M5.10）：取共享底图快照的处理变体作 clip fill，
-    // 按自身位置设 offset 显示对应局部。变体由 baseSnapshot 按 revision+参数缓存，
-    // 底图变化时自动失效（N-44：快照不含效果自身）。移动时只更新 offset，不重新生成（N-49）。
+    // 隐私区域效果（模糊 / 马赛克 / 脱敏遮罩）：
+    // - blur / mosaic / redact(frosted) 消费共享底图快照变体；
+    // - redact(solid) / redact(stripe) 直接使用纯色或 45° SVG 斜纹平铺，零像素残留。
     const [regionVariant, setRegionVariant] = useState(null);
+    const redactStyle = effect?.style || DEFAULT_EFFECTS.redact.style;
+    const redactColor = effect?.color || DEFAULT_EFFECTS.redact.color;
+    const needsSnapshotEffect = type === 'blur' || type === 'mosaic' || (type === 'redact' && redactStyle === 'frosted');
+
     useEffect(() => {
-        if (type !== 'blur' && type !== 'mosaic') return;
+        if (!needsSnapshotEffect) {
+            setRegionVariant(null);
+            return undefined;
+        }
         const eff = effect || {};
-        const param = type === 'blur' ? (eff.strength ?? 8) : (eff.blockSize ?? 12);
-        const gen = type === 'blur'
-            ? (raw) => blurSnapshot(raw, param)
-            : (raw) => mosaicSnapshot(raw, param);
+        let variantKey;
+        let gen;
+        if (type === 'blur') {
+            const strength = eff.strength ?? DEFAULT_EFFECTS.blur.strength;
+            variantKey = `blur:${strength}`;
+            gen = (raw) => blurSnapshot(raw, strength);
+        } else if (type === 'mosaic') {
+            const blockSize = eff.blockSize ?? DEFAULT_EFFECTS.mosaic.blockSize;
+            variantKey = `mosaic:${blockSize}`;
+            gen = (raw) => mosaicSnapshot(raw, blockSize);
+        } else {
+            const strength = eff.strength ?? DEFAULT_EFFECTS.redact.strength;
+            variantKey = `frosted:${strength}:${redactColor}`;
+            gen = (raw) => frostedSnapshot(raw, strength, redactColor);
+        }
         let cancelled = false;
         const renderEffect = stores.renderTaskTracker?.beginEffect(shape);
-        // snap 为空时 getVariant 内部会触发底图快照生成（schedule）并返回 null；
-        // 快照就绪后 onUpdate → snap 变化 → 本 effect 重跑，取到处理变体。
-        const operation = stores.baseSnapshot.getVariant(stores.editor, `${type}:${param}`, gen).then((v) => {
+        const operation = stores.baseSnapshot.getVariant(stores.editor, variantKey, gen).then((v) => {
             if (!cancelled && v) setRegionVariant(v);
         }).catch(() => {
             if (!cancelled) renderEffect?.fail('export-effect-failed');
         });
         stores.renderTaskTracker?.track(operation);
         return () => { cancelled = true; renderEffect?.dispose(); };
-        // 仅在底图 / 类型 / 效果参数变化时重新取变体，避免每次渲染空跑
-    }, [snap, type, effect && effect.strength, effect && effect.blockSize]);
+    }, [snap, type, needsSnapshotEffect, effect?.strength, effect?.blockSize, redactColor]);
 
     useEffect(() => {
-        if ((type !== 'blur' && type !== 'mosaic') || !regionVariant) return;
+        if (type === 'redact' && redactStyle !== 'frosted') {
+            const cornerRadius = effect?.cornerRadius ?? DEFAULT_EFFECTS.redact.cornerRadius;
+            if (redactStyle === 'stripe') {
+                shape.fill = [{
+                    type: 'image',
+                    url: buildStripePatternUrl(redactColor),
+                    format: 'svg',
+                    mode: 'repeat',
+                    size: { width: 16, height: 16 },
+                }];
+                shape.stroke = 'rgba(255,255,255,0.22)';
+                shape.strokeWidth = 1;
+            } else {
+                shape.fill = redactColor;
+                shape.stroke = undefined;
+                shape.strokeWidth = 0;
+            }
+            shape.cornerRadius = cornerRadius;
+            return undefined;
+        }
+        if (!needsSnapshotEffect) return undefined;
+        if (!regionVariant) {
+            // 快照尚未就绪或变体失败时保持不透明兜底色，杜绝透明露底
+            shape.fill = type === 'redact' ? redactColor : DEFAULT_EFFECTS.redact.color;
+            shape.stroke = type === 'redact' && redactStyle === 'frosted' ? 'rgba(255,255,255,0.32)' : undefined;
+            shape.strokeWidth = type === 'redact' && redactStyle === 'frosted' ? 1 : 0;
+            shape.cornerRadius = effect?.cornerRadius ?? 0;
+            return undefined;
+        }
         const applyFill = () => {
             // 快照为 2x：逻辑坐标 (x,y) 对应快照像素 (x*2,y*2)；offset = -x*2 使该点对齐 Rect 左上角。
             shape.fill = [{
@@ -343,7 +395,14 @@ export default function ShapeLine({ parent, type, id, width, height, x, y, fill,
                 size: { width: regionVariant.width, height: regionVariant.height },
                 offset: { x: -shape.x * 2, y: -shape.y * 2 }
             }];
-            shape.cornerRadius = (effect && effect.cornerRadius) ?? 0;
+            if (type === 'redact' && redactStyle === 'frosted') {
+                shape.stroke = 'rgba(255,255,255,0.32)';
+                shape.strokeWidth = 1;
+            } else {
+                shape.stroke = undefined;
+                shape.strokeWidth = 0;
+            }
+            shape.cornerRadius = effect?.cornerRadius ?? 0;
         };
         applyFill();
         // 编辑器移动 Rect 时实时更新 offset，保证拖动中对准底图且不重新生成位图（N-49）
@@ -353,7 +412,7 @@ export default function ShapeLine({ parent, type, id, width, height, x, y, fill,
         };
         shape.on(PropertyEvent.CHANGE, onChange);
         return () => shape.off(PropertyEvent.CHANGE, onChange);
-    }, [regionVariant, effect && effect.cornerRadius]);
+    }, [type, redactStyle, redactColor, needsSnapshotEffect, regionVariant, effect?.cornerRadius]);
 
     useEffect(() => {
         if (type !== 'Magnifier') return;

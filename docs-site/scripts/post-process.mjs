@@ -1,7 +1,7 @@
 /* docs 站构建后处理：把纯静态产物补齐为可上线的 Cloudflare Pages 输出。
  *
  * 负责旧站 site/site.mjs 里与页面渲染无关的那部分契约：
- *   - /docs/* 的 CSP（逐块 SHA-256，不用 unsafe-inline）
+ *   - /docs/* 的 CSP（脚本逐块 SHA-256，允许组件内联样式）
  *   - 每页 hreflang 矩阵与 JSON-LD（数据块，不可执行）
  *   - sitemap.xml / robots.txt / llms.txt / 404.html / _headers / _redirects
  *   - 旧 URL /{locale}/{topic}/ -> /docs/{locale}/{topic}/ 的 301
@@ -12,8 +12,8 @@ import { fileURLToPath } from 'node:url';
 import {
     DOCS_LOCALES, DOCS_TOPICS, docsPagePath, legacyRedirects,
 } from '../src/lib/content.mjs';
-import { collectCspInventory, buildDocsCsp, assertCovered } from '../src/lib/csp.mjs';
-import { appShellHeaders, renderHeaders, renderRedirects } from '../src/lib/headers.mjs';
+import { collectCspInventory, buildDocsCsp, buildEditorCsp, assertCovered } from '../src/lib/csp.mjs';
+import { appShellHeaders, assertNoDuplicateCsp, renderHeaders, renderRedirects } from '../src/lib/headers.mjs';
 import { siteOptions } from '../../site/site.mjs';
 
 const distRoot = fileURLToPath(new URL('../dist', import.meta.url));
@@ -128,18 +128,26 @@ const inventory = collectCspInventory(docsRoot);
 assertCovered(docsRoot, inventory.hashes);
 const docsCsp = buildDocsCsp(inventory.hashes);
 
-// ---------- 4. _headers：应用壳规则 + /docs/* 的 hash CSP ----------
+// ---------- 4. _headers：应用壳规则（含编辑器页精确 CSP）+ /docs/* 的 hash CSP ----------
+const editorCsp = buildEditorCsp();
 const docsHeaderValues = [
     `Content-Security-Policy: ${docsCsp}`,
     'Cache-Control: public, max-age=0, must-revalidate',
 ];
 if (!INDEXABLE) docsHeaderValues.push('X-Robots-Tag: noindex, follow');
 const headerRules = [
-    ...appShellHeaders({ base: BASE, indexable: INDEXABLE }),
+    ...appShellHeaders({ base: BASE, indexable: INDEXABLE, editorCsp }),
     [`${DOCS_BASE_PATH}/*`, docsHeaderValues],
     // Astro 产物带内容 hash，可长期缓存。
     [`${BASE}_astro/*`, ['Cache-Control: public, max-age=31536000, immutable']],
 ];
+assertNoDuplicateCsp(headerRules, [
+    BASE,
+    `${BASE}index.html`,
+    `${BASE}404.html`,
+    `${DOCS_BASE_PATH}/en/`,
+    `${DOCS_BASE_PATH}/en/beautify/`,
+]);
 writeFileSync(path.join(distRoot, '_headers'), renderHeaders(headerRules));
 
 // ---------- 5. _redirects：旧 URL -> /docs/{locale}/{topic}/ ----------
@@ -167,7 +175,7 @@ writeFileSync(path.join(distRoot, '404.html'),
 for (const required of ['_headers', '_redirects', 'sitemap.xml', 'robots.txt', 'llms.txt', '404.html']) {
     if (!existsSync(path.join(distRoot, required))) throw new Error(`docs-output-missing:${required}`);
 }
-if (docsCsp.includes('unsafe-inline')) throw new Error('docs-csp-unsafe-inline');
+if (/script-src[^;]*'unsafe-inline'/.test(docsCsp)) throw new Error('docs-csp-unsafe-inline-script');
 for (const file of htmlFiles) {
     const html = readFileSync(file, 'utf8');
     if ((html.match(/rel="alternate" hreflang=/g) || []).length !== DOCS_LOCALES.length + 1) {

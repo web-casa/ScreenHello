@@ -37,15 +37,24 @@ const validDesktopState = Object.freeze({
 });
 
 describe('desktop bridge', () => {
-    it('only sends bounded native locale choices', async () => {
+    it('only sends bounded native locale choices with monotonic sequence and session epoch', async () => {
         const invoke = vi.fn().mockResolvedValue(undefined);
         await setDesktopLocale('en-US', invoke);
-        expect(invoke).toHaveBeenCalledExactlyOnceWith('desktop_set_locale', { locale: 'en-US' });
+        expect(invoke).toHaveBeenCalledOnce();
+        const [firstCmd, firstArgs] = invoke.mock.calls[0];
+        expect(firstCmd).toBe('desktop_set_locale');
+        expect(firstArgs).toMatchObject({ locale: 'en-US' });
+        expect(firstArgs.epoch).toMatch(/^[a-f0-9]{48}$/u);
+        let prevSeq = firstArgs.sequence;
+        expect(prevSeq).toBeGreaterThanOrEqual(1);
         await expect(setDesktopLocale('../secret', invoke)).rejects.toThrow();
         expect(invoke).toHaveBeenCalledTimes(1);
-        for (const locale of ['zh-TW', 'de-DE', 'ko-KR', 'es-ES', 'pt-PT']) {
+        for (const locale of ['zh-CN', 'zh-TW', 'de-DE', 'ko-KR', 'es-ES', 'pt-PT']) {
             await setDesktopLocale(locale, invoke);
-            expect(invoke).toHaveBeenLastCalledWith('desktop_set_locale', { locale: 'en-US' });
+            const [, nextArgs] = invoke.mock.calls.at(-1);
+            expect(nextArgs).toMatchObject({ locale, epoch: firstArgs.epoch });
+            expect(nextArgs.sequence).toBe(prevSeq + 1);
+            prevSeq = nextArgs.sequence;
         }
     });
     it('accepts the bounded desktop environment schema', () => {
@@ -150,6 +159,8 @@ describe('desktop bridge', () => {
         expect(invoke).toHaveBeenCalledWith('desktop_subscribe_system_events', {
             subscriptionToken: token,
             onEvent: channels[0],
+            epoch: expect.stringMatching(/^[a-f0-9]{48}$/u),
+            sequence: expect.any(Number),
         });
         channels[0].handler({ schemaVersion: 1, action: 'capture-primary', source: 'shortcut' });
         channels[0].handler({ schemaVersion: 1, action: 'open-path', source: '/private/path' });

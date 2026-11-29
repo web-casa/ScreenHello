@@ -439,7 +439,7 @@ export class WorkspaceStore {
                 : this.root.i18n.t("项目已保存"));
             return true;
         } catch (error) {
-            if (!this._isOperationCancelled(error, operation)) {
+            if (error?.code !== 'export-cancelled' && !this._isOperationCancelled(error, operation)) {
                 runInAction(() => {
                     this.saveErrorCode = error?.code || error?.name || error?.message || 'project-save-failed';
                 });
@@ -1045,7 +1045,7 @@ export class WorkspaceStore {
             this._assertOperation(operation);
             return true;
         } catch (error) {
-            if (!this._isOperationCancelled(error, operation)) {
+            if (error?.code !== 'export-cancelled' && !this._isOperationCancelled(error, operation)) {
                 this.root.editor.message?.error?.(this._messageForError(error, this.root.i18n.t("预设导出失败")));
             }
             return false;
@@ -1092,6 +1092,7 @@ export class WorkspaceStore {
     }
 
     _messageForError(error, fallback) {
+        if (error?.code === 'desktop-file-directory-invalid') return this.root.i18n.t('请选择目标文件所在的文件夹，然后重新保存。');
         if (error?.code === 'desktop-file-exists') return this.root.i18n.t("补全扩展名后的文件已存在，未覆盖原文件；请重新选择文件名或在保存对话框中明确选择要覆盖的文件");
         const code = `${error?.name || ''} ${error?.code || ''} ${error?.message || ''}`;
         if (/quota/i.test(code)) return this.root.i18n.t("浏览器存储空间不足；请导出项目文件备份后清理旧项目");

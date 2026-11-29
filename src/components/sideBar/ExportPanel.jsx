@@ -230,6 +230,20 @@ export default observer(function ExportPanel() {
                     {preview.error ? <p className="shoteasy-export-warning" role="alert">{exportFailureMessage(preview.error, t('预览'), draft.format, t)}</p> : null}
                 </section> : null}
                 {!standardOnly && ready ? <ExportPreviewResult prepared={preview.prepared} disabled={busy} onFailure={preview.fail} /> : null}
+                <section className="shoteasy-export-motion-entry">
+                    <Button
+                        block
+                        icon={<Icon.ImagePlay size={15} />}
+                        disabled={busy}
+                        data-testid="export-open-motion"
+                        onClick={() => {
+                            close();
+                            void stores.commands.execute('file.openMotionExport');
+                        }}
+                    >
+                        {t("导出微动画动图 (GIF / WebM)…")}
+                    </Button>
+                </section>
                 <p className="shoteasy-export-note" role="status" aria-live="polite">
                     {handingOff ? t('文件已交给系统保存，请等待完成；此时无法撤回写入。') : busy
                         ? t("正在本机生成文件。你可以取消；没有可靠进度数据时不会显示虚假百分比。")

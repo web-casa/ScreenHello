@@ -19,9 +19,9 @@ export default function Page() {
 pnpm build:lib
 ```
 
-Vite 以 ES module 形式输出 `lib/image-beautifier.es.js`（历史产物名）和 `lib/style.css`，声明文件输出为 `lib/index.d.ts`。`exports` 公开根入口、`./style.css` 和 `./package.json`；消费端不应依赖带 hash 的内部 chunk 名。
+Vite 以 ES module 形式输出 `lib/image-beautifier.es.js`（历史产物名）和 `lib/style.css`，声明文件输出为 `lib/index.d.ts`。`exports` 公开根入口、`./style.css` 和 `./package.json`；内部按稳定依赖拆分了 `vendor-leafer`、`i18n-catalogs` 及按需懒加载 chunk（不改变公共 API），消费端不应依赖带 hash 的内部 chunk 名。
 
-构建只 externalize 明确的宿主 peer：React/ReactDOM、MobX/mobx-react-lite、Ant Design 与 `@ant-design/cssinjs`。其余实现依赖（LeaferJS、Radix UI、cropperjs、Emoji Mart 等）登记在 `devDependencies` 并打进产物，所以 `dependencies` 为空；LeaferJS 随 library 封装，避免宿主出现两套插件注册表。`sideEffects` 明确保留 CSS 和 library JS 的 Leafer 插件注册。`import 'rico-screenshot/style.css'` 同时携带内部控制所需的 Radix 主题变量、组件样式与应用侧的 Radix 接入桥接（`radix-bridge.css`：顶栏包裹层 `display:contents`、深色 token 对齐、44px 触控目标），宿主无需安装或引入 Radix。`pnpm test:consumer` 会打包并在独立 package 中安装真实 tarball，覆盖“宿主只引包内样式”的 Radix 样式回归，而不是从仓库源码取巧导入。
+构建只 externalize 明确的宿主 peer：React/ReactDOM、MobX/mobx-react-lite、Ant Design 与 `@ant-design/cssinjs`。其余实现依赖（LeaferJS、Radix UI、Emoji Mart 等；已移除 `lodash` 与 `cropperjs`/`react-cropper`）登记在 `devDependencies` 并打进产物，所以 `dependencies` 为空；LeaferJS 随 library 封装为独立顶层 chunk，避免宿主出现两套插件注册表。`sideEffects` 声明为 `["**/*.css", "lib/**/*.js"]`，明确保留 CSS 和全部 library JS chunk 的 Leafer 插件注册副作用。`import 'rico-screenshot/style.css'` 同时携带内部控制所需的 Radix 主题变量、组件样式与应用侧的 Radix 接入桥接（`radix-bridge.css`：顶栏包裹层 `display:contents`、深色 token 对齐、44px 触控目标），宿主无需安装或引入 Radix。库产物样式表不包含全局 Tailwind Preflight，并将基础重置、Tailwind 主题变量与 Radix token 均收敛到组件作用域（由 `pnpm audit:library:css` 门禁校验），不污染宿主页面的 `:root` CSS 变量与基础标签样式。`pnpm test:consumer` 会打包并在独立 package 中安装真实 tarball，覆盖“宿主只引包内样式”的 Radix 样式与宿主样式隔离回归，而不是从仓库源码取巧导入。
 
 ## Props
 
@@ -86,19 +86,20 @@ Surface Studio / Surface Pro 与五款历史 MacBook/iMac/iPad/iPhone 是构建�
 
 - 仅支持浏览器环境；模块和组件使用 DOM、Canvas、媒体、剪贴板及 localStorage API。
 - 每个实例拥有独立 MobX root store、History、AssetStore、DraftService 与 Leafer App；全局快捷键只作用于最近点击/聚焦的实例。
-- 宿主需提供满足 `peerDependencies` 的单一 React/ReactDOM、MobX 和 AntD 生态实例；LeaferJS 不属于公共 peer 契约。
+- 宿主需提供满足 `peerDependencies` 的单一 React/ReactDOM、MobX 和 AntD 生态实例（当前精确范围：`react`/`react-dom >=19.2.8 <20`、`mobx >=7.0.3 <8`、`mobx-react-lite >=5.0.3 <6`、`antd >=6.6.2 <7`、`@ant-design/cssinjs ~2.1.2`；其中 `@ant-design/cssinjs` 与 AntD 6.x 的内部声明对齐为 `~2.1.2`，防止自动解析到 2.2.x 产生双套 cssinjs 实例）；LeaferJS 不属于公共 peer 契约。
 - Devices.css 机型的位图素材**不随 library 产物发布**，但保留设备 ID、名称和几何元数据，并标记为不可用。新建列表隐藏这些机型；打开站点保存的相关项目时保留原 ID，图片导出报 `device-render-failed`，用户需改用可用外框后导出，不会静默丢掉机身。其它可选本地设备包是否进入 library 取决于构建环境。当前没有宿主注入设备素材包的公共 API。
 - Radix UI（导出栏与右侧检查器的按钮、滑块、开关、分段控件）同样是内部实现：JS 与它需要的 Radix 主题样式、接入桥接样式都随 `lib/style.css` 封装，宿主不需要安装 `@radix-ui/themes`，也不需要额外引入任何 Radix 样式表。构建只保留用到的 `tokens.css` + `components.css`，并在构建期裁掉未使用的调色板与未渲染组件的规则（保留集见 `config/radixCss.mjs`），也不包含 Radix 布局组件与 `rt-r-*` 工具类，所以不要在导出栏或右侧检查器的 Radix 子树里使用 Radix 布局组件（`Flex`/`Grid`/`Section`/`Box` 等），新增 Radix 控件时需同步扩保留集。
 - 多实例同时启用 `persistence` 时应传入不同且稳定的 `key`；相同 key 表示读写同一条本地草稿记录，不提供冲突合并。
 - 多实例同时启用 `workspace` 会共用浏览器中的项目库；运行时状态仍隔离，但最近项目和预设不是实例私有命名空间。
 - 应用自有 UI 支持上述七种语言；用户内容、旧项目中的名称不翻译。Emoji Mart 选择器与表情搜索词库保留既有英文模式，避免其模块级 I18n 在多实例间互相覆盖或按 locale 请求 CDN。PWA 安装元数据固定中文，系统自带按钮语言由操作系统决定。桌面 Rust 原生托盘/应用提示词典仍仅简体中文与英文，新增五语的原生应用文案暂回退英文，不代表原生端已完成七语翻译。
 - 没有受控 option/shapes API，也没有导出完成、编辑变化等事件回调。
+- 内置代码美化卡片弹窗（`CodeCardController` / 懒加载 `CodeCardDialog`，支持行高亮与 Diff 高亮）、文本/社交卡片弹窗（`TextCardController` / 懒加载 `TextCardDialog`）、场景模板库弹窗（`SceneTemplateController` / 懒加载 `SceneTemplateModal`）以及微动画与 GIF/WebM 导出弹窗（`MotionExportController` / 懒加载 `MotionExportDialog`）均按实例挂载且完全向后兼容，不新增公共 Props。`workspace=false` 默认模式下仍可在各自 runtime 内隔离使用这些能力；V2 `ProjectDocument` 仅对卡片图层附带互斥的可选 `codeCard` / `textCard` 字段，以及 `option.perspective3d` 结构化 3D 透视配置，旧普通图片图层快照与历史兼容保持不变。
 - 剪贴板、屏幕捕获和 EyeDropper 能力取决于浏览器与安全上下文。
 
 ## 发布信息
 
 - 包名：`rico-screenshot`（产物文件沿用 `image-beautifier.es.js` 历史命名）
-- 当前版本：`1.0.5`
+- 当前版本：`1.1.0`
 - 模块格式：ES module
 - 许可证：MIT
 - `package.json#files`：`lib`、`LICENSE`、`README.md`

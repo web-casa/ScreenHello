@@ -16,7 +16,7 @@
 
 2026-09-17 追加项目审阅后，已修复保存期间 dirty 误清、原生退出缺少 guard、预设请求乱序/跨项目污染及选择器晚返回 token 泄漏。复核补充了打开项目缓存、保存预设快照和保存期间继续编辑时禁止退出的保护；将临时复现转为永久回归测试，并新增原生关闭窗口测试探针。开发过程、最终验证结果与真机缺口见[项目审阅记录](./project-review-2026-09-17.md)。未提交推送或生成新 DMG。
 
-当前工作树已具备 Web 编辑器、公开文档站、SEO/GEO、PWA 边界和跨平台桌面发布链的本地实现；桌面发布契约推进至 Phase 24。代码美化卡片和 GIF 仍未实现。代码与本地验证均不能替代真实签名候选、平台安装验收、受保护 GitHub Environment 或公开发布。
+当前工作树已具备 Web 编辑器、3D 透视与尺寸面板升级、18 套内置场景模板库、代码美化卡片（含行高亮与 Diff 模式）、文本/社交卡片生成器、5 套循环微动画与本地 GIF/WebM 导出、公开文档站、SEO/GEO、PWA 边界和跨平台桌面发布链的本地实现；桌面发布契约推进至 Phase 24。代码与本地验证均不能替代真实签名候选、平台安装验收、受保护 GitHub Environment 或公开发布。
 
 桌面链路的所有本地交接对象继续固定 `releaseReady=false`。没有因为本页记录而创建 tag、GitHub Release、公开下载、APT endpoint、签名、公证、时间戳或 attestation。
 
@@ -165,3 +165,13 @@ Phase 24 解决的是“私有候选提交与公开 GitHub Release 目标不在�
 - 应用公证 ID `0064491c-26f0-4b01-bacf-455fcc66f33e`；DMG 公证 ID `80fe0185-de7e-4ae1-994c-1af016fbd13a`，均 Accepted。
 - 本地三引擎深浅主题最终 6 项通过，包括入场动画结束、祖先透明度、实际遮挡与 960×640 操作区检查；Linux 原生表面检查通过。
 - 仍未执行用户 Mac 上真实安装后的完整 GUI/权限验收，不宣称桌面所有功能已验收。PR #10 尚未合并；独立 Linux CI 的图标像素测试默认 5 秒超时和旧六平台 Gate 首次引入问题仍保留原始失败状态，未绕过合并保护。未创建 Release。
+
+## 2026-11-26：代码美化卡片上线（零外部依赖 + 懒加载）
+
+按四波分阶段实施计划（C1～C4）交付代码美化卡片功能，全部渲染与词法高亮均在浏览器本地完成：
+
+- **数据与渲染内核（C1）**：新增 `codeCardSchema.js`（14 种语言 + `auto`、6 套主题、UTF-8 24 KiB/卡与 360 KiB/项目上限、V2 `ProjectDocument` 可选 `codeCard` 元数据）、`codeHighlighter.js`（O(N) 线性状态机词法高亮，避免 ReDoS）与 `codeCardRenderer.js`（2× HiDPI Canvas 2D 排版、折行、高度上限截断与 Canvas 内存回收）。
+- **状态与命令事务（C2）**：`ImageStore.replaceActiveResource` 接入 `codeCard` 三态约定（替换图片/裁剪显式清空，重编保留），`CommandService` 新增 `file.createCodeCard` / `edit.editCodeCard` / `applyCodeCard`（独立提交可撤销步骤，不与 400ms 滑动窗口误合并，撤销/重做期间 `_pruneResources` 保持 redo 资产存活）。
+- **懒加载弹窗与多端入口（C3）**：`App.jsx` 顶层按实例挂载 `CodeCardController`，弹窗主体 `CodeCardDialog`（约 27.8 kB）按需懒加载且被 PWA 预缓存守卫排除（仅 2.2 kB 共享 schema 入壳）；接入顶栏菜单、图层面板与右侧检查器（默认 `workspace=false` 库模式同样可用），不修改首屏 `Init.jsx` 以保持既有 `initial-page.png` 视觉基线零变更；同步补齐 7 语 30 条文案。
+- **端到端、组件库与文档验收（C4）**：新增三引擎 `tests/e2e/code-card.spec.js`（覆盖懒加载、axe-core 0 违规、无 Tab 键盘陷阱、多色像素渲染、二次编辑、撤销/重做、`.screenhello` 归档往返）与打包 consumer 隔离测试，并同步更新用户指南、组件 API 与项目概览文档。
+

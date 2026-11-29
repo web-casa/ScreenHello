@@ -29,11 +29,11 @@ test('language menu is operable entirely by keyboard and announces the selection
     await expect(trigger).toBeFocused();
     await expect(trigger).toHaveAccessibleName(/Deutsch/);
     const theme = page.locator('.shoteasy-theme-trigger');
-    // 标签现在跟随界面语言（原来是无条件英文 Light/Dark），因此按"括号内是本地化状态"断言，
-    // 并单独验证它会随主题切换而变化（见下面的 Dark 一条）。
-    await expect(theme).toHaveAccessibleName(/[（(].+[）)]/);
+    // 标签现在跟随界面语言（原来是无条件英文 Light/Dark），用冒号分隔以符合 WCAG 2.5.3，
+    // 并验证它会随主题切换在本地化状态之间变化。
+    await expect(theme).toHaveAccessibleName(/:\s*Dunkel$/);
     await theme.press('Enter');
-    await expect(theme).toHaveAccessibleName(/[（(].+[）)]/);
+    await expect(theme).toHaveAccessibleName(/:\s*Hell$/);
     await trigger.press('ArrowDown');
     await expect.poll(() => page.evaluate(() => Boolean(document.activeElement.closest('[role="menu"]')))).toBe(true);
     await page.keyboard.press('Escape');
@@ -197,4 +197,35 @@ test('standalone language selection persists without translating user project na
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
     await expect(page.getByRole('menuitem', { name: 'File', exact: true })).toBeVisible();
+});
+
+test('editor controls satisfy WCAG 2.5.3 label-content-name-mismatch across locales', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/');
+    await page.locator('.shoteasy-upload-card input[type="file"]').setInputFiles({
+        name: 'wcag-editor.png',
+        mimeType: 'image/png',
+        buffer: createPngFixture(64, 48),
+    });
+    await expect(page.locator('.shoteasy-bottom-toolbar')).toBeVisible();
+    await page.locator('.shoteasy-layer-row > button').first().click();
+    await expect(page.locator('.shoteasy-layer-actions.is-grid')).toBeVisible();
+
+    for (const [locale, name] of [
+        ['zh-CN', '简体中文'],
+        ['en-US', 'English'],
+        ['zh-TW', '繁體中文'],
+        ['de-DE', 'Deutsch'],
+        ['ko-KR', '한국어'],
+        ['es-ES', 'Español'],
+        ['pt-PT', 'Português'],
+    ]) {
+        await page.locator('.shoteasy-language-trigger').click();
+        await page.getByRole('menuitemradio', { name, exact: true }).click();
+        await expect(page.locator('html')).toHaveAttribute('lang', locale);
+        const results = await new AxeBuilder({ page })
+            .withRules(['label-content-name-mismatch'])
+            .analyze();
+        expect(results.violations, `${locale} editor WCAG 2.5.3`).toEqual([]);
+    }
 });

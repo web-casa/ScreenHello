@@ -2,6 +2,33 @@
 
 > Phase 1 采集日期：2026-09-02；首屏 golden 于 Phase 8.5.3（2026-09-04）复核更新，移动响应式基线于 Phase 8.5.5（2026-09-04）完成终审。各节的版本、数字与结果仅对应各自采集时点，不代表任意后续 checkout。
 
+## 当前维护摘要（2026-11-26）
+
+- **新产品功能与公开文档同步（提交 `eb7f608`）**：
+  - 已落地代码美化卡片 v2（14 语言离线高亮、6 主题、行范围高亮与 `+/-` Diff 模式）、3D 透视引擎（8 套实时缩略图预设 + 自定义 X/Y/Z 与距离、与位图设备外框自动互斥）与升级尺寸面板（`1.618:1`、OG `1200×630`、Product Hunt、小红书、LinkedIn）、18 套按需懒加载场景模板（单步原子应用与一步撤销）、文本与社交卡片（社交帖子/金句海报/更新日志）、5 种循环微动画与本地 Worker `gifenc@1.0.3` GIF89a / 浏览器原生检测 WebM 导出（含桌面 Rust `.gif`/`.webm` 原生保存与 32 键 × 7 语本地化）、自定义图片/Logo 水印（本机压缩 `<= 64 KiB`、透明通道保护、九宫格/平铺、历史文字水印兼容与批量导出同步）、多图层眼睛显隐切换（不参与交互/选中/导出、支持撤销与归档）、以及首屏欢迎页「代码卡片 / 文本卡片 / 场景模板」快捷入口（已同步更新 Chromium 首屏视觉基线）。
+  - 7 语种公开 Fumadocs 文档站（`site/content/{en,zh-cn,zh-tw,de,ko,es,pt-pt}.json` 与 42 页构建产物，`contentReviewDate: 2026-11-26`）、[README.md](../README.md) 与 [CHANGELOG.md](../CHANGELOG.md) 已同步覆盖全部新能力，并保持 AVIF 仅标准导出、桌面仍为测试候选、纯本地处理边界准确一致。
+  - **本轮全量验证矩阵（本地当前引擎结果，不替代真实 Safari 或 Chrome/Edge 111 / Firefox 128 / Safari 16.4 最低浏览器矩阵）**：
+    - 全量三引擎 E2E（`pnpm test:e2e`，27 个 spec × Chromium / Firefox / WebKit，`workers=1`，27.8 分钟）：**450 passed / 24 expected skipped / 0 failed**。
+    - 单元测试（`pnpm test:unit`）：**108/108 文件，1,482/1,482 passed**；`pnpm lint`、`pnpm typecheck`、`pnpm audit --audit-level=low`（0 漏洞）、`pnpm audit:i18n`（787 键，0 missing）、`pnpm audit:licenses`（含 `gifenc@1.0.3`）、`pnpm check:docs-content`（49 文件，0 mismatches）全部通过。
+    - 三端构建与边界审计：`pnpm build`（42 页文档站 + Web）、`pnpm build:lib`（`lib/image-beautifier.es.js` 466,743 B / gzip 109,195 B）、`pnpm desktop:web:build`、`pnpm size:report`、`pnpm audit:seo`（42 页 / 43 sitemap URL，0 failures）、`pnpm audit:pwa`（58 条 precache / 3,464,128 B，最大单文件 `index-*.css` 760,221 B `<= 1 MiB`）、`pnpm audit:pwa:library`（142 文件，0 PWA/设备素材泄漏）、`pnpm audit:compression`、`pnpm audit:desktop`、`pnpm audit:desktop:codecs` 全部通过。
+    - 专项与桌面验证：`pnpm test:pwa` **55/55**、`pnpm test:consumer` dev/preview 各 **22/22**（含新增跨实例 N1–N4 与 B1/B2 隔离用例）、`pnpm test:release:current` **15/15**、`pnpm desktop:test:ui` **9/9**、Rust `cargo fmt --check` + **46/46** 单测 + `cargo clippy --all-targets -- -D warnings` 全部通过。
+- **依赖与运行环境基线**：Node 固定 `24.22.3`（`.node-version` / `.nvmrc`），pnpm `10.12.1`；完成 P0/P1/P2 主线依赖升级与供应链维护：`vite 8.4.0`（同步 `tests/consumer`）、`mobx 7.1.8`、`nanoid 6.0.2`、`tinykeys 4.0.1`、`vitest 5.1.2`、`vite-plugin-pwa 2.0.0`、`@astrojs/react ^7.1.9`、`lucide-react ^1.83.0`（`docs-site`）、`typescript 6.0.3`、`@axe-core/playwright 4.14.1`、`selenium-webdriver 4.54.0`、`@types/react 19.3.3`、`@radix-ui/react-slider 1.6.1`，并迁移至 `eslint 10.16.0` + `@eslint/js 10.0.1` + `eslint-plugin-react-x 5.30.7`（零 `--strict-peer-dependencies` 冲突、零 peer override、零 `patchedDependencies`——已以零依赖本地 SVG 图标集替换 `mage-icons-react@0.7.0-beta`）；修复 `.github/workflows/ci.yml` `package` job 漏装 Playwright Chromium；新增本地隐私打码增强（独立 `redact` 脱敏遮罩工具：纯色/斜纹/磨砂、模糊/马赛克/脱敏无损互转与 8 套隐私/聚光快捷预设）；Rust 侧升级 `xcap 0.9.11`、`libc 0.2.191`、`objc2 0.6.5` 并刷新 `Cargo.lock`（`tokio 1.54.1` 修复 `RUSTSEC-2026-0386`、`async-executor 1.14.1`、`clipboard-win 5.4.3` 消除 yanked 告警，且在 `audit-desktop-poc.mjs` 加固 MSRV 与安全下界守卫）；Web 浏览器发布矩阵已由已退役的 `macos-14` 迁移至 `macos-15`（本次矩阵与锁文件变更使旧 SHA 浏览器/压缩/桌面证据自动失效，发版前需针对新 SHA 重新采集）。
+- **明确暂缓项**：`tauri 2.13.0` / `tauri-build 2.8.0` 暂缓（上游 `tauri 2.13.0` 升级至 `gtk 0.19` / `gtk-sys 0.19.0`，与官方最新稳定版 `tauri-plugin-dialog 2.8.4` → `rfd 0.17.x` → `gtk-sys 0.18` 产生 `links = "gtk-3"` 冲突，待上游插件适配 `rfd 0.18` 后再升）；`@ant-design/cssinjs` 保持 `2.1.2`（与 `antd@6.7.2` 内部 `~2.1.2` 锁定一致，避免双份 `StyleProvider` 上下文分裂）；`@playwright/test` 保持 `1.62.1`（上游 `1.65.1` 的 Firefox 159 对 `image/webp` / `image/avif` 的 `blob:` `<a download>` 改开新标签页而非触发 `download` 事件）；`typescript@7`、`pnpm@12` 与 `getrandom@0.4` 留待独立大版本评估。
+- **质量加固与零依赖瘦身**：
+  - 消除 Ant Design 6 静态 CSS 生成中的 `Input.Group` 废弃警告（[generate-antd-static-css.mjs](../scripts/generate-antd-static-css.mjs) + 单测）。
+  - 桌面 Rust 原生提示、文件对话框与托盘菜单完成类型化 7 语支持（[native_locale.rs](../src-tauri/src/native_locale.rs)，28 键 × 7 语），前端 7 语词典完成术语与 WCAG 2.5.3 校对。
+  - 以零依赖纯 React + Pointer Events + Canvas 2D（[cropGeometry.js](../src/utils/cropGeometry.js)）重写裁剪弹窗，移除 `react-cropper` / `cropperjs`，支持比例预设、缩放平移、键盘微调与单步原子撤销/重做（`lib/CropperDialog-*.js` 约 26 kB / gzip 6.4 kB）。
+  - 以零依赖 [timing.js](../src/utils/timing.js)（完整支持 `debounce` 的 `.cancel()` / `.flush()` 与 `maxBy`）替换 `lodash` 并移除该依赖，同时通过 Vite 8 / Rolldown `codeSplitting.groups` 拆分稳定框架 chunk（`vendor-react` / `vendor-antd` / `vendor-rc` / `vendor-leafer` / `vendor-radix` / `i18n-catalogs`），将 Web 首屏入口 `index-*.js` 从 1,046 KB 降至 ~406 KB，所有 precache JS chunk 均 `< 500 KB` 且远低于 1 MiB 单文件硬上限；`audit:pwa` 现显式校验单文件 `<= 1 MiB`（当前 59 条 / 3,327,385 B，最大单文件为 `index.css` 741,530 B）。Library 产物总 JS 降至 2,865,837 B（`lib/image-beautifier.es.js` 432,163 B，`sideEffects` 覆盖 `lib/**/*.js`）。
+- **验证摘要（本地当前引擎结果，不替代真实 Safari 或最低浏览器矩阵）**：`cargo fmt --check` + Rust 46/46 + `cargo clippy --all-targets -- -D warnings`、`pnpm audit --audit-level=low`（0 漏洞）、`pnpm audit:i18n`（658 keys，0 missing）、`audit:licenses`、`audit:desktop`、`audit:desktop:codecs`、`audit:pwa`、`audit:pwa:library`、`audit:compression`、`lint`、`typecheck`、`test:unit` 101/101 文件（1,442/1,442 passed）、三端构建、`size:report`、`test:pwa` 55/55、`test:release:current` 15/15、`test:consumer` dev/preview 各 19/19、`tests/desktop-ui/overlays.spec.js` 9/9、三引擎 `tests/e2e/cropper.spec.js` 及隔离 `HEAD` 公开仓导出审计与清洁构建验证全部通过。
+
+## 当前维护摘要（2026-10-06）
+
+- 本轮验证矩阵（提交 `9c2a833`，均为本地三引擎/原生环境结果，不代表最低浏览器或真实 Safari）：lint、typecheck、单测 1419/1419、全量 E2E 417 passed / 24 skipped / 0 failed（约 26 分钟，workers=1）、PWA/文档站组 55/55（含文档 CSP 生产回归）、Web 与库构建、consumer 契约 18/18、体积/许可/压缩/PWA 边界/文档漂移审计、SEO/i18n/供应链/桌面契约审计、Rust 默认与 `mac-app-store` 各 45 项与 `cargo fmt --check`、actionlint 全部通过。生产部署实测：体验层渲染、零控制台错误、docs CSP 新策略生效。
+- CI 拆分决策：`.github/workflows/ci.yml` 由单 job 拆为 `verify`（依赖/审计/lint/typecheck/单测/i18n）、`browser`（E2E → build → audit:pwa → test:pwa → test:release:current）、`package`（build → audit:seo → build:lib → 库边界/压缩审计 → consumer → size），后两者 `needs: verify` 并行。动机是 E2E 单 job 串行约 26 分钟主导关键路径；拆分后关键路径约等于 verify + 较慢的 browser job。不改变 workers=1 的资源隔离意图与 `tests/e2e/testGroups.js` 的组边界（browser worker 重启策略不变）；供应链审计的 `ci.yml` bootstrap 计数同步为 3。
+- 发布证据审计措辞：`audit-desktop-release-evidence.mjs` 与 `audit-release-browser-evidence.mjs` 对 `ENOENT` 输出 `evidence not collected (ENOENT)`，与文件存在但被拒绝信任的 `missing or invalid evidence` 区分。二者本地仍为红，语义即"原生主机尚未采集证据"，不是代码回归；各补一条单测锁定该区分。桌面/Safari 真实验收仍须按 [desktop-store-packaging.md](./desktop-store-packaging.md) 的原生流程采集。
+- 首屏 golden 基线待确认项已关闭：维护者于 2026-10-06 查看基线帧与生产实拍后指示关闭，佐证见 Golden 基线节。
+- 公开导出清单补齐 `helpLinks`/`masWorkflow`/`screencapturekitProbe`/`radixStyles` 四个单测与三个新 workflow、两个 SCK probe 文件；此前 `masWorkflow.test.js` 被 MAS 工作流 preflight 显式执行却不在清单内，会让公开线 preflight 直接失败。`.zcodeignore` 入库但保持不导出（ZCode 工具本地配置，非产品文件）。
+
 ## 当前维护摘要（2026-09-15）
 
 大图压缩下载预算隔离的当前本地状态见 [修复与验证记录](./compression-download.md)。以下 C4 等测试数字对应各自历史候选，不能当作本轮修复的验收结果。
@@ -193,7 +220,7 @@
 | 浏览器视口 | Playwright Desktop profiles，Chromium golden 为 1280×720、device scale factor 1 |
 | 当前引擎 | Chrome for Testing 151.0.7922.34、Firefox 153.0、WebKit 26.5 |
 
-`package.json` 的 `engines` 接受 Node 24.x 和 pnpm 10.12.1～10.x；`.node-version` 与 `.nvmrc` 固定当前维护版本 24.18.0。pnpm 安装会提示 `@swc/core`、`esbuild` 的依赖 build script 被安全策略忽略；在未执行交互式批准的情况下，frozen install、lint 和双构建均已通过，因此 Phase 1 不扩大脚本执行许可。
+`package.json` 的 `engines` 接受 Node 24.x 和 pnpm 10.12.1～10.x；`.node-version` 与 `.nvmrc` 在 Phase 1 固定为 24.18.0（当前维护环境已升级至 24.22.3）。pnpm 安装会提示 `@swc/core`、`esbuild` 的依赖 build script 被安全策略忽略；在未执行交互式批准的情况下，frozen install、lint 和双构建均已通过，因此 Phase 1 不扩大脚本执行许可。
 
 ## Phase 1 已执行的自动验证（历史快照）
 
@@ -213,11 +240,11 @@ E2E 对非 localhost、`blob:`、`data:` 的请求执行阻断，确保 smoke �
 
 ## Golden 基线
 
-- `tests/e2e/app.spec.js-snapshots/initial-page-chromium-linux.png`：Ambient Shelf 离线首屏，2026-09-07 更新为新品牌标识；已目视上传、本地说明、快速入门与图标。测试隐藏可选设备图片区，避免将私有第三方图片嵌入公开 golden；真实设备快捷区由独立布局/图片加载/E2E 验证。
+- `tests/e2e/app.spec.js-snapshots/initial-page-chromium-linux.png`：取景框（Viewfinder）离线首屏，2026-10-05 随[体验层](./experience-layer.md)重新生成（reduced-motion 静态帧）。2026-10-06 维护者在会话中查看基线帧与生产实拍截图后指示关闭该待确认项；同日另有三重独立佐证：golden E2E 在提交树上通过、当前构建在同条件下与该基线逐字节一致、生产部署实测渲染与其构图一致（实拍含设备外框栏而基线按策略隐藏，属预期差异）。此前版本为 2026-09-07 的 Ambient Shelf 新品牌标识；已目视上传、本地说明、快速入门与图标。测试隐藏可选设备图片区，避免将私有第三方图片嵌入公开 golden；真实设备快捷区由独立布局/图片加载/E2E 验证。
 - `tests/e2e/app.spec.js-snapshots/export-chromium-linux.png`：64×48 自生成四象限 fixture 在代码渐变背景上的 PNG 导出；已人工查看尺寸和颜色分区。
 - `tests/e2e/app.spec.js-snapshots/workspace-center-chromium-linux.png`：Phase 8.5.2 后的 560 px 本地资料库四 Tabs 空状态；文件动作和智能建议不再混入。
 - `tests/e2e/app.spec.js-snapshots/generic-device-frames-chromium-linux.png`：四种代码原生无品牌设备外框导出。
-- 当前 SHA-256：首屏 `17e7c9f4bae8f15e198d2c2e3e5d20db381a58f6278cbc30b72dc0cd85a08e21`；导出 `6b77d20505a1315834cc9940e17aef6cd99a8a66672c56ff19414b75b2087123`；本地资料库 `19f15d4f39c49c2fe875b663177f56295c3719359097a62ae483ff696190c44e`；设备外框 `2d3eee31b8778ad0f98861ada90170f3723bc125ca310735142e088095ac6724`。首屏使用当前 Ambient Shelf/品牌版本；其余三个 golden 本轮未改。
+- 当前 SHA-256：首屏 `9514905da20a9a94d1d086165aa573231dfcc8e17d7dfcf87893ae1fc855754f`；导出 `6b77d20505a1315834cc9940e17aef6cd99a8a66672c56ff19414b75b2087123`；本地资料库 `19f15d4f39c49c2fe875b663177f56295c3719359097a62ae483ff696190c44e`；设备外框 `2d3eee31b8778ad0f98861ada90170f3723bc125ca310735142e088095ac6724`。首屏使用当前 Ambient Shelf/品牌版本；其余三个 golden 本轮未改。
 
 golden 变化只能由人工查看后使用 `playwright test --update-snapshots` 更新；CI 失败不得自动覆盖。
 

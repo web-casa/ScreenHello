@@ -2,7 +2,7 @@
 
 ## 环境与安装
 
-标准开发和 CI 环境为 Node.js 24，当前通过 `.node-version`、`.nvmrc` 和 `engines.node` 固定到 24.x；包管理器由 `packageManager` 固定为 pnpm 10.12.1 及其 SHA-512 tarball hash。基线采集使用 Node 24.18.0。
+标准开发和 CI 环境为 Node.js 24，当前通过 `.node-version`、`.nvmrc` 固定到 24.22.3（`engines.node` 为 `>=24.0.0 <25`）；包管理器由 `packageManager` 固定为 pnpm 10.12.1 及其 SHA-512 tarball hash。历史 Phase 1 基线采集使用 Node 24.18.0。
 
 正常情况下应执行：
 
@@ -128,7 +128,7 @@ Linux DEB 仓库候选需要由管理员配置 `linux-repository-signing` Enviro
 
 ### 品牌图标
 
-`src/assets/logo.svg` 是用户提供的品牌原稿，保留原始路径、渐变和 1024×1024 viewport。`node scripts/generate-brand-assets.mjs` 使用已安装的 Tauri CLI 2.11.4 在隔离临时目录生成，再更新 23 个既有 logo、桌面 HTML favicon、兼容 PWA 与桌面 PNG/ICO/ICNS；不下载依赖，不写入移动项目或执行构建/发布。`node scripts/generate-brand-assets.mjs --check` 重新生成并逐字节检查，但不替换仓库文件。依赖来自正常的 frozen install，不要求额外图片编辑器。
+`src/assets/logo.svg` 是用户提供的品牌原稿，保留原始路径、渐变和 1024×1024 viewport。`node scripts/generate-brand-assets.mjs` 使用已安装的 Tauri CLI 2.12.6 在隔离临时目录生成，再更新 23 个既有 logo、桌面 HTML favicon、兼容 PWA 与桌面 PNG/ICO/ICNS；不下载依赖，不写入移动项目或执行构建/发布。`node scripts/generate-brand-assets.mjs --check` 重新生成并逐字节检查，但不替换仓库文件。依赖来自正常的 frozen install，不要求额外图片编辑器。
 
 Web favicon 单独采用用户提供的 RealFaviconGenerator 包：`public/favicon.svg`、`favicon-96x96.png`、`favicon.ico`、`apple-touch-icon.png` 及两张 `web-app-manifest-*.png`。来源和完整 SHA-256 固定在 [Web 图标清单](../config/webIconAssets.json)，生成脚本在任何写入前校验六个文件及品牌原稿 hash，不覆盖这些导入资产。以后更换原稿或重新生成图标时，应一起 review 并更新清单，不能只跳过检查。
 

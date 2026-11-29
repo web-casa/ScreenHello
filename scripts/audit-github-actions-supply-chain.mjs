@@ -11,7 +11,7 @@ export const expectedGitHubActionsSupplyChain = Object.freeze({
     externalActionOwner: 'actions',
     localPnpmSetupAction: localPnpmSetupActionReference,
     workflowPnpmBootstrapCounts: Object.freeze({
-        'ci.yml': 1,
+        'ci.yml': 3,
         'desktop-release-gate.yml': 1,
         'linux-deb-repository-signed-candidate.yml': 3,
         'macos-arm64-dmg.yml': 1,

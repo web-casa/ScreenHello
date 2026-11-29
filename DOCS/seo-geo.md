@@ -14,7 +14,7 @@
 
 内容仍以 [七语源目录](../site/content/) 的 JSON 为唯一事实源（每个 section 为 `[标题, 正文]`，并可追加 H3／表格／引用子块）：[转换器](../scripts/build-docs-content.mjs) 在构建期生成 MDX（`--check` 可检测漂移），[Fumadocs 应用](../docs-site/astro.config.mjs) 渲染静态页面，[构建后处理](../docs-site/scripts/post-process.mjs) 再注入 hreflang、JSON-LD 与 sitemap/robots/llms.txt/404/`_headers`/`_redirects`。没有远程字体、分析脚本或自动语言跳转。进入编辑器的显式 `?lang=` 参数只接受七种受支持语言；无参数或无效值保持既有本机偏好。URL 参数不携带文件名、原图或项目内容。
 
-**CSP**：Fumadocs 是客户端 React 应用，每页会输出 3 个内联 `<script>`（island loader、hydration runtime、主题初始化）、2 个内联 `<style>` 与若干 `style="…"` 属性。因此 `/docs/*` 不再沿用旧站的 `default-src 'none'; style-src 'self'`，改为**逐块 SHA-256 hash**（当前 3 + 2 + 10 个唯一 hash），**不使用 `unsafe-inline`**。后处理会校验每个页面的内联块都被 hash 覆盖，未覆盖即构建失败，避免依赖升级引入新内联内容后被浏览器静默拒绝。
+**CSP**：`/docs/*` 的可执行内联脚本使用构建期 SHA-256 白名单；`style-src 'self' 'unsafe-inline'` 允许 Fumadocs 布局属性和 Radix 运行时样式。样式 hash 清单仍用于静态产物一致性检查，但不再当作运行时许可：单独列出 hash 不会放行 `style` 属性，静态清单也不覆盖 hydration 后新增的 `<style>`。这一策略仅用于文档路由，脚本不允许 `unsafe-inline`，外部样式源仍限制为同源。浏览器回归必须应用产物 `_headers` 中的实际 CSP，检查正文不被侧栏遮挡、窄屏、搜索交互及控制台错误；Vite preview 默认不会执行 Cloudflare `_headers`。详见 [文档页面错位修复](./docs-layout-csp-fix-2026-09-17.md)。
 
 其他产物包括 sitemap.xml、robots.txt、可选 llms.txt、404.html、Cloudflare Pages 格式的 `_headers` / `_redirects`。分享图为 1200×630 的自有 SVG 衍生 PNG，不使用第三方机身或网页截图。示意图明确标为示意，不表示第三方设备包已经获准公开。favicon 配置沿用 2026-09-12 的新品牌包。
 

@@ -1,6 +1,8 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
+import React from 'react';
+import { Input } from 'antd';
 import { extractStyle } from '@ant-design/static-style-extract';
 import ts from 'typescript';
 
@@ -43,7 +45,24 @@ if (uncoveredImports.length) {
     throw new Error(`antd-static-css-component-missing:${uncoveredImports.sort().join(',')}`);
 }
 
-const source = extractStyle({ includes: components });
+// @ant-design/static-style-extract@2.1.0 unconditionally renders deprecated
+// Input.Group when `Input` is passed in `includes`. Render the active Input
+// variants via `customTheme` inside the same StyleProvider cache so static CSS
+// stays complete without emitting Ant Design 6 deprecation warnings.
+const renderInputVariants = () => React.createElement(
+    React.Fragment,
+    null,
+    React.createElement(Input, null),
+    React.createElement(Input.Search, null),
+    React.createElement(Input.TextArea, null),
+    React.createElement(Input.Password, null),
+    React.createElement(Input.OTP, null),
+);
+
+const source = extractStyle({
+    includes: components.filter((name) => name !== 'Input'),
+    customTheme: (node) => React.createElement(React.Fragment, null, node, renderInputVariants()),
+});
 const scopeMatch = source.match(/css-dev-only-do-not-override-([a-z0-9]+)/i);
 
 if (!scopeMatch) throw new Error('antd-static-css-development-scope-not-found');

@@ -3,9 +3,15 @@ import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync } from 'no
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-    assertCovered, buildDocsCsp, cspHash, extractInlineBlocks,
+    assertCovered, buildDocsCsp, buildEditorCsp, cspHash, extractInlineBlocks,
 } from '../../docs-site/src/lib/csp.mjs';
-import { appShellHeaders, renderHeaders, renderRedirects } from '../../docs-site/src/lib/headers.mjs';
+import {
+    appShellHeaders,
+    assertNoDuplicateCsp,
+    matchHeaderRules,
+    renderHeaders,
+    renderRedirects,
+} from '../../docs-site/src/lib/headers.mjs';
 import {
     DOCS_BASE_PATH, DOCS_LOCALES, DOCS_READING_ORDER, DOCS_TOPICS,
     docsPagePath, docsUrls, legacyRedirects,
@@ -45,19 +51,17 @@ describe('docs CSP hash contract', () => {
         expect(blocks.scripts).toEqual([]);
     });
 
-    it('emits no unsafe-inline and hashes every directive it needs', () => {
+    it('allows runtime styles while keeping executable scripts hash-restricted', () => {
         const hashes = {
             scripts: new Set([cspHash('a')]),
             styles: new Set([cspHash('b')]),
             attributes: new Set([cspHash('c')]),
         };
         const csp = buildDocsCsp(hashes);
-        expect(csp).not.toContain('unsafe-inline');
+        expect(csp.split('; ').find(value => value.startsWith('script-src '))).not.toContain('unsafe-inline');
         expect(csp).toContain("default-src 'none'");
         expect(csp).toContain("script-src 'self' 'sha256-");
-        expect(csp).toContain("style-src 'self' 'sha256-");
-        // style 属性也必须覆盖，否则 CSP3 下会被 style-src-attr 拦掉。
-        expect(csp).toContain(cspHash('c'));
+        expect(csp.split('; ').find(value => value.startsWith('style-src '))).toBe("style-src 'self' 'unsafe-inline'");
         expect(csp).toContain("base-uri 'none'");
         expect(csp).toContain("frame-ancestors 'none'");
     });
@@ -73,11 +77,24 @@ describe('docs CSP hash contract', () => {
         }
     });
 
-    it('keeps the docs entry in the editor service-worker navigation fallback out', () => {
-        const headers = renderHeaders(appShellHeaders({ indexable: true }));
+    it('attaches strict editor CSP to shell routes without creating duplicate CSP headers on /docs/*', () => {
+        const rules = [
+            ...appShellHeaders({ indexable: true }),
+            ['/docs/*', [`Content-Security-Policy: ${buildDocsCsp({ scripts: new Set() })}`]],
+        ];
+        const headers = renderHeaders(rules);
         expect(headers).toContain('/sw.js\n  Cache-Control: public, no-cache, max-age=0, must-revalidate');
         expect(headers).toContain('X-Content-Type-Options: nosniff');
-        expect(headers).not.toContain('Content-Security-Policy');
+        expect(() => assertNoDuplicateCsp(rules, ['/', '/index.html', '/404.html', '/docs/en/', '/docs/en/beautify/'])).not.toThrow();
+
+        const rootCsp = matchHeaderRules(rules, '/').find(([name]) => name === 'Content-Security-Policy')?.[1] || '';
+        expect(rootCsp).toContain("script-src 'self' 'wasm-unsafe-eval'");
+        expect(rootCsp).not.toContain("'unsafe-eval'");
+        expect(rootCsp.split('; ').find((d) => d.startsWith('script-src'))).not.toContain("'unsafe-inline'");
+        expect(rootCsp).toContain("media-src 'self' blob:");
+        expect(rootCsp).toContain("worker-src 'self' blob:");
+        expect(rootCsp).toContain("frame-ancestors 'none'");
+        expect(buildEditorCsp(["'sha256-abc'"])).toContain("'sha256-abc'");
     });
 
     it('renders one 301 per legacy URL form and never redirects the editor root', () => {
@@ -181,7 +198,8 @@ describe('docs CSP hash contract', () => {
         const headers = readFileSync(distHeaders, 'utf8');
         const docsRule = headers.split('\n\n').find(block => block.startsWith(`${DOCS_BASE_PATH}/*`));
         expect(docsRule).toBeDefined();
-        expect(docsRule).not.toContain('unsafe-inline');
+        expect(docsRule).toContain("style-src 'self' 'unsafe-inline'");
+        expect(docsRule.match(/script-src[^;]+/)[0]).not.toContain('unsafe-inline');
         expect(docsRule).toContain('Content-Security-Policy:');
         expect(docsRule).toContain("script-src 'self' 'sha256-");
         expect(docsRule).toContain("default-src 'none'");

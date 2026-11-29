@@ -160,7 +160,7 @@ const inspectNativePayload = async ({ payloadRoot, primary, target, files }) => 
         try {
             header = await readNativeHeader(absolute);
         } catch (error) {
-            throw new Error(`desktop-package-native-binary-invalid:${relativePayloadPath(payloadRoot, absolute)}:${error.message}`);
+            throw new Error(`desktop-package-native-binary-invalid:${relativePayloadPath(payloadRoot, absolute)}:${error.message}`, { cause: error });
         }
         if (!header) continue;
         if (!headerSupportsTarget(header, target)) {

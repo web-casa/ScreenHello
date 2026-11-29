@@ -1,8 +1,8 @@
 ---
-title: "Comprueba la compresión antes de descargar"
-seoTitle: "Guía de compresión y exportación PNG, JPG y WebP"
-description: "Compara PNG sin pérdida, reducción de colores, WebP sin pérdida y niveles de calidad. ScreenHello muestra el tamaño real de la exportación y sus límites."
-reviewed: "2026-09-13"
+title: "Compresión y exportación local de animaciones"
+seoTitle: "Guía de compresión PNG, JPG, WebP y exportación GIF"
+description: "Compara PNG sin pérdida, reducción de colores, WebP sin pérdida y niveles de calidad, además de la exportación local de microanimaciones GIF89a y WebM."
+reviewed: "2026-11-26"
 ---
 
 ## Calidad 100 no significa sin pérdida
@@ -26,6 +26,10 @@ El editor comprueba estos valores antes de iniciar una descarga.
 | Calidad con pérdida | JPG / WebP: 90 / 80 / 60 |
 | Escala de exportación | 1x, 2x o 3x |
 | Tiempo de compresión | 30 segundos |
+
+### Microanimaciones y exportación local GIF / WebM
+
+Previsualiza 5 microanimaciones en bucle (flotar, respirar, balanceo 3D, panorámica y zoom; 2s, 3s o 4s a 15 o 24 fps). GIF89a se codifica localmente en un Web Worker; WebM se ofrece solo cuando el MediaRecorder del navegador lo admite. No es un conversor ni subida general de vídeo.
 
 > AVIF es solo exportación estándar: sin control de calidad ni vista previa de compresión.
 

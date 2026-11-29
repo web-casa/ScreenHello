@@ -1,5 +1,6 @@
-import { EXTERNAL_HELP } from '../utils/helpLinks';
 // @ts-check
+
+import { EXTERNAL_HELP } from '../utils/helpLinks';
 
 import { invoke } from '@tauri-apps/api/core';
 import { Image } from '@tauri-apps/api/image';
@@ -8,7 +9,7 @@ import { browserPlatform } from './browserPlatform';
 import { createDesktopToken, isDesktopToken } from '../desktop/desktopToken';
 
 /** @typedef {'project' | 'images'} DesktopOpenKind */
-/** @typedef {'project' | 'preset' | 'image-png' | 'image-jpeg' | 'image-webp' | 'image-avif' | 'batch-zip'} DesktopSaveKind */
+/** @typedef {'project' | 'preset' | 'image-png' | 'image-jpeg' | 'image-webp' | 'image-avif' | 'image-gif' | 'video-webm' | 'batch-zip'} DesktopSaveKind */
 /** @typedef {{platform: 'desktop', token: string, kind: DesktopSaveKind}} DesktopFileHandle */
 /** @typedef {{token: string, name: string, mimeType: string, size: number}} DesktopPickedFile */
 /** @typedef {{close: () => Promise<void>}} DesktopImageResource */
@@ -22,6 +23,8 @@ import { createDesktopToken, isDesktopToken } from '../desktop/desktopToken';
 // Keep in sync with native_files.rs / desktop_capture.rs; desktopPlatform.test.js
 // compares the native limits and token header against these IPC boundaries.
 export const DESKTOP_FILE_TOKEN_HEADER = 'x-screenhello-file-token';
+export const DESKTOP_WRITE_SESSION_HEADER = 'x-screenhello-write-session';
+export const DESKTOP_STREAM_WRITE_CHUNK_BYTES = 4 * 1024 * 1024;
 export const DESKTOP_MAX_PROJECT_BYTES = 64 * 1024 * 1024;
 export const DESKTOP_MAX_IMAGE_BYTES = 48 * 1024 * 1024;
 export const DESKTOP_MAX_EXPORT_BYTES = 128 * 1024 * 1024;
@@ -43,6 +46,8 @@ const LIMIT_BY_SAVE_KIND = Object.freeze({
     'image-jpeg': DESKTOP_MAX_EXPORT_BYTES,
     'image-webp': DESKTOP_MAX_EXPORT_BYTES,
     'image-avif': DESKTOP_MAX_EXPORT_BYTES,
+    'image-gif': DESKTOP_MAX_EXPORT_BYTES,
+    'video-webm': DESKTOP_MAX_EXPORT_BYTES,
     'batch-zip': DESKTOP_MAX_BATCH_BYTES,
 });
 const SAVE_KINDS = new Set(Object.keys(LIMIT_BY_SAVE_KIND));
@@ -61,6 +66,8 @@ const saveKindForName = (name) => {
     if (normalized.endsWith('.jpg') || normalized.endsWith('.jpeg')) return 'image-jpeg';
     if (normalized.endsWith('.webp')) return 'image-webp';
     if (normalized.endsWith('.avif')) return 'image-avif';
+    if (normalized.endsWith('.gif')) return 'image-gif';
+    if (normalized.endsWith('.webm')) return 'video-webm';
     if (normalized.endsWith('.zip')) return 'batch-zip';
     throw desktopError('desktop-save-type-unsupported');
 };
@@ -387,18 +394,50 @@ export const createDesktopPlatform = ({
             if (!(blob instanceof Blob)) throw desktopError('desktop-file-write-invalid');
             const limit = LIMIT_BY_SAVE_KIND[target.kind];
             if (!limit || blob.size <= 0 || blob.size > limit) throw desktopError('desktop-file-write-too-large');
-            const bytes = new Uint8Array(await blob.arrayBuffer());
-            try {
-                await invokeCommand('desktop_write_file', bytes, {
-                    headers: { [DESKTOP_FILE_TOKEN_HEADER]: target.token },
-                });
-            } catch (error) {
+            /** @param {unknown} error */
+            const mapWriteError = (error) => {
                 // Only expose a fixed backend code, never native error text or paths.
-                if (error === 'native-file-save-cancelled') throw desktopError('export-cancelled');
-                if (error === 'native-file-directory-invalid') throw desktopError('desktop-file-directory-invalid');
-                throw desktopError(error === 'native-file-exists'
-                    ? 'desktop-file-exists'
-                    : 'desktop-file-write-failed');
+                if (error === 'native-file-save-cancelled') return desktopError('export-cancelled');
+                if (error === 'native-file-directory-invalid') return desktopError('desktop-file-directory-invalid');
+                if (error === 'native-file-exists') return desktopError('desktop-file-exists');
+                if (error === 'native-file-write-busy') return desktopError('desktop-file-write-busy');
+                return desktopError('desktop-file-write-failed');
+            };
+            if (blob.size <= DESKTOP_STREAM_WRITE_CHUNK_BYTES) {
+                const bytes = new Uint8Array(await blob.arrayBuffer());
+                try {
+                    await invokeCommand('desktop_write_file', bytes, {
+                        headers: { [DESKTOP_FILE_TOKEN_HEADER]: target.token },
+                    });
+                    return;
+                } catch (error) {
+                    throw mapWriteError(error);
+                }
+            }
+            let sessionId = null;
+            try {
+                const rawSession = await invokeCommand('desktop_write_begin', {
+                    token: target.token,
+                    expectedSize: blob.size,
+                });
+                if (!isDesktopToken(rawSession)) throw desktopError('desktop-file-write-failed');
+                sessionId = rawSession;
+                for (let offset = 0; offset < blob.size; offset += DESKTOP_STREAM_WRITE_CHUNK_BYTES) {
+                    const end = Math.min(blob.size, offset + DESKTOP_STREAM_WRITE_CHUNK_BYTES);
+                    const chunk = new Uint8Array(await blob.slice(offset, end).arrayBuffer());
+                    await invokeCommand('desktop_write_chunk', chunk, {
+                        headers: { [DESKTOP_WRITE_SESSION_HEADER]: sessionId },
+                    });
+                }
+                await invokeCommand('desktop_write_finish', { sessionId });
+                sessionId = null;
+            } catch (error) {
+                if (sessionId) {
+                    await invokeCommand('desktop_write_abort', { sessionId }).catch(() => {});
+                }
+                if (error && typeof error === 'object' && 'code' in error
+                    && String(error.code).startsWith('desktop-')) throw error;
+                throw mapWriteError(error);
             }
         },
         /** @param {DesktopFileHandle} handle */
@@ -420,7 +459,7 @@ export const createDesktopPlatform = ({
                 return { status: 'saved', handle };
             } catch (error) {
                 if (ownsHandle && handle) await file.releaseHandle(handle).catch(() => {});
-                if (error?.code === 'export-cancelled') return { status: 'cancelled' };
+                if (error && typeof error === 'object' && 'code' in error && error.code === 'export-cancelled') return { status: 'cancelled' };
                 throw error;
             }
         },
@@ -429,6 +468,7 @@ export const createDesktopPlatform = ({
     const platform = {
         kind: /** @type {const} */ ('desktop'),
         help: {
+            /** @param {string} topic */
             async open(topic) {
                 if (!Object.hasOwn(EXTERNAL_HELP, topic)) throw desktopError('desktop-help-topic-invalid');
                 try {

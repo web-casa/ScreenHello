@@ -30,6 +30,7 @@ let resourceObserver = null;
 const resourceEntryKeys = new Set();
 const webSocketTargets = new WeakMap();
 let counters = createCounters();
+let counterResetVersion = 0;
 
 function createCounters() {
     return {
@@ -73,7 +74,7 @@ export const isLocalTarget = (rawUrl, origin = currentOrigin()) => {
     // 使用浏览器相同的 URL 解析规则（空白、反斜杠和相对路径都不能靠前缀猜测）。
     const base = origin || 'https://screenhello-local.invalid';
     let url;
-    let baseUrl = null;
+    let baseUrl;
     try {
         baseUrl = new URL(base);
     } catch {
@@ -136,13 +137,53 @@ const record = ({ channel, url, bytes = 0, unknown = false, method = 'GET' }) =>
         counters.lastRemote = String(url).slice(0, 200);
     }
     counters.channels[channel] = (counters.channels[channel] || 0) + 1;
-    const event = {
+    const normalizedMethod = String(method || 'GET').toUpperCase();
+    const handle = {
         channel,
-        method: String(method || 'GET').toUpperCase(),
+        method: normalizedMethod,
         url: String(url || ''),
         local,
         bytes,
         unknown,
+        upgraded: false,
+        resetVersion: counterResetVersion,
+    };
+    const event = {
+        channel,
+        method: normalizedMethod,
+        url: handle.url,
+        local,
+        bytes,
+        unknown,
+        snapshot: { ...counters, channels: { ...counters.channels } },
+    };
+    for (const listener of [...listeners]) listener(event);
+    return handle;
+};
+
+/**
+ * 本地请求在发生 307/308 等重定向至公网（或 opaqueredirect 无法核实）时，
+ * 原子将原 local 计数升级为 remote，不重复累加 channels 计数。
+ */
+const upgradeToRemote = (handle, { url, bytes = handle?.bytes || 0, unknown = handle?.unknown || false } = {}) => {
+    if (!handle || !handle.local || handle.upgraded || handle.resetVersion !== counterResetVersion) return;
+    handle.upgraded = true;
+    handle.local = false;
+    counters.localRequests = Math.max(0, counters.localRequests - 1);
+    counters.remoteRequests += 1;
+    counters.uploadedBytes += bytes;
+    if (unknown) counters.unknownBody += 1;
+    const finalUrl = String(url || handle.url || '');
+    counters.lastRemote = finalUrl.slice(0, 200);
+    const event = {
+        channel: handle.channel,
+        method: handle.method,
+        url: finalUrl,
+        local: false,
+        bytes,
+        unknown,
+        redirectedToPublic: true,
+        transition: true,
         snapshot: { ...counters, channels: { ...counters.channels } },
     };
     for (const listener of [...listeners]) listener(event);
@@ -158,6 +199,7 @@ const notify = (channel = 'resource') => {
 };
 
 export const resetPrivacyCounters = () => {
+    counterResetVersion += 1;
     counters = createCounters();
     counters.resourceObserver = Boolean(resourceObserver);
     notify('reset');
@@ -280,6 +322,8 @@ const restorePatched = () => {
 const patchFetch = () => {
     installPatch(globalThis, 'fetch', (original, active) => function monitoredFetch(input, init = {}) {
         if (!active()) return original.apply(this, arguments);
+        let handle = null;
+        let measured = { bytes: 0, unknown: false };
         try {
             const request = typeof Request !== 'undefined' && input instanceof Request ? input : null;
             const url = request ? request.url : String(input?.url || input);
@@ -289,13 +333,30 @@ const patchFetch = () => {
             const simple = method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD';
             // Firefox 尚未暴露 Request.body；非 GET/HEAD 的 Request 不能据此认定无正文。
             const hiddenRequestBody = request && init?.body == null && !('body' in request);
-            const measured = simple ? { bytes: 0, unknown: false }
+            measured = simple ? { bytes: 0, unknown: false }
                 : hiddenRequestBody ? { bytes: 0, unknown: true } : measureBody(body);
-            record({ channel: 'fetch', url, method, ...measured });
+            handle = record({ channel: 'fetch', url, method, ...measured });
         } catch {
             // 监控自身绝不能影响请求
         }
-        return original.apply(this, arguments);
+        const promise = original.apply(this, arguments);
+        if (handle?.local && (measured.bytes > 0 || measured.unknown) && promise && typeof promise.then === 'function') {
+            promise.then((response) => {
+                try {
+                    if (!response) return;
+                    if (response.redirected && response.url && !isLocalTarget(response.url)) {
+                        upgradeToRemote(handle, { url: response.url, bytes: measured.bytes, unknown: measured.unknown });
+                    } else if (response.type === 'opaqueredirect') {
+                        upgradeToRemote(handle, { url: handle.url, bytes: measured.bytes, unknown: true });
+                    }
+                } catch {
+                    // 忽略响应观测异常
+                }
+            }, () => {
+                // 不吞掉原 Promise 的拒绝，仅防止产生额外未处理拒绝
+            });
+        }
+        return promise;
     });
 };
 
@@ -305,6 +366,7 @@ const patchXhr = () => {
     installPatch(Xhr.prototype, 'open', (original, active) => function monitoredOpen(method, url) {
         if (!active()) return original.apply(this, arguments);
         try {
+            this.__screenhelloRedirectCleanup?.();
             Object.defineProperty(this, '__screenhelloRequest', {
                 value: { method, url }, configurable: true, writable: true,
             });
@@ -316,10 +378,43 @@ const patchXhr = () => {
     installPatch(Xhr.prototype, 'send', (original, active) => function monitoredSend(body) {
         if (!active()) return original.apply(this, arguments);
         try {
+            this.__screenhelloRedirectCleanup?.();
             const info = this.__screenhelloRequest || {};
             const method = String(info.method || 'GET').toUpperCase();
             const simple = method === 'GET' || method === 'HEAD';
-            record({ channel: 'xhr', url: info.url, method, ...(simple ? { bytes: 0, unknown: false } : measureBody(body)) });
+            const measured = simple ? { bytes: 0, unknown: false } : measureBody(body);
+            const handle = record({ channel: 'xhr', url: info.url, method, ...measured });
+            if (handle?.local && (measured.bytes > 0 || measured.unknown) && typeof this.addEventListener === 'function') {
+                const cleanup = () => {
+                    try {
+                        this.removeEventListener('loadend', onLoadEnd);
+                        this.removeEventListener('abort', cleanup);
+                        this.removeEventListener('error', cleanup);
+                        this.removeEventListener('timeout', cleanup);
+                    } catch {
+                        // 忽略解绑异常
+                    }
+                    if (this.__screenhelloRedirectCleanup === cleanup) {
+                        this.__screenhelloRedirectCleanup = null;
+                    }
+                };
+                const onLoadEnd = () => {
+                    cleanup();
+                    try {
+                        const finalUrl = this.responseURL;
+                        if (finalUrl && !isLocalTarget(finalUrl)) {
+                            upgradeToRemote(handle, { url: finalUrl, bytes: measured.bytes, unknown: measured.unknown });
+                        }
+                    } catch {
+                        // 忽略观测异常
+                    }
+                };
+                this.__screenhelloRedirectCleanup = cleanup;
+                this.addEventListener('loadend', onLoadEnd);
+                this.addEventListener('abort', cleanup);
+                this.addEventListener('error', cleanup);
+                this.addEventListener('timeout', cleanup);
+            }
         } catch {
             // 同上
         }

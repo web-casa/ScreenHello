@@ -1,18 +1,18 @@
 ---
 title: "Your pictures stay on your device"
 seoTitle: "Local image processing, project storage and privacy"
-description: "How ScreenHello processes images locally, stores drafts in your browser and loads application resources. Understand privacy boundaries, backups and data removal."
-reviewed: "2026-09-13"
+description: "How ScreenHello processes images, code/text cards, 3D renders, logo watermarks and GIF/WebM motion locally, stores drafts in your browser and loads application resources."
+reviewed: "2026-11-26"
 ---
 
 ## What is processed locally?
 
-Imported images, captured screenshots, canvas editing and compression are processed in the browser on your device. This application has no image-upload backend, cloud account or cloud synchronisation. Local-first does not mean that loading the website makes no network requests.
+Imported images, captured screenshots, canvas editing, code and text card rendering, 3D perspective transforms, custom logo watermarks (&lt;= 64 KiB) and social card avatars (&lt;= 32 KiB), plus image compression and GIF89a/WebM motion encoding all run in your device's browser or local Web Workers. This application has no upload backend, cloud account or cloud synchronisation. Local-first does not mean that loading the website makes no network requests.
 
 
 ## What is stored or requested?
 
-Projects, drafts and presets can be stored in IndexedDB; language and appearance preferences are saved locally. The browser requests the site code, icons, backgrounds and encoding resources as needed. Hosting providers may process ordinary request metadata such as IP addresses and user agents. This source version adds no analytics SDK, advertising pixel or session recording.
+Projects, drafts and presets can be stored in IndexedDB (including any local avatar or logo image data you add); language and appearance preferences are saved locally. The browser requests the site code, icons, backgrounds and encoding resources as needed. Hosting providers may process ordinary request metadata such as IP addresses and user agents. This source version adds no analytics SDK, advertising pixel or session recording.
 
 
 ## How can I remove or move my data?

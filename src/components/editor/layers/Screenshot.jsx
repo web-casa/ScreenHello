@@ -4,7 +4,8 @@ import { Box, ImageEvent, Rect } from 'leafer-ui';
 import useStores from '@stores/useStores';
 import { computedSize, enhanceImageToHdr, getPosition, getRotatedPosition, getMargin } from '@utils/utils';
 import { createFrameDecorations, getBrowserHeaderHeight, getFrameContentBasis, getFrameDefinition, getFrameMetrics, isDeviceFrame } from '@utils/frameConfig';
-import { debounce } from 'lodash';
+import { computePerspectiveGeometry, isPerspectiveActive } from '@utils/perspectiveSchema';
+import { debounce } from '@utils/timing';
 import { getRasterDevice } from '@utils/rasterDeviceConfig';
 
 const addBefore = (parent, node, reference) => {
@@ -112,9 +113,13 @@ export default observer(function Screenshot({ parent, layer }) {
     }, [image, hdrImageUrl, runtimeImage?.src, stores.option.mode, stores.option.hdrEnabled]);
 
     useEffect(() => {
-        container.editable = !layer.locked;
+        const isVisible = layer.visible !== false;
+        container.visible = isVisible;
+        container.hittable = isVisible;
+        container.editable = isVisible && !layer.locked;
         container.cursor = layer.locked ? 'not-allowed' : 'grab';
-    }, [container, layer.locked]);
+        createSnap();
+    }, [container, createSnap, layer.locked, layer.visible]);
 
     useEffect(() => {
         container.zIndex = imageLayerZIndex(layer.zIndex);
@@ -137,14 +142,16 @@ export default observer(function Screenshot({ parent, layer }) {
 
     useEffect(() => {
         const definition = getFrameDefinition(stores.option.frame);
-        container.cornerRadius = definition.kind === 'raster-device' ? 0 : stores.option.round;
+        const perspectiveOn = isPerspectiveActive(stores.option.perspective3d) && !isDeviceFrame(stores.option.frame);
+        container.cornerRadius = (definition.kind === 'raster-device' || perspectiveOn) ? 0 : stores.option.round;
         image.cornerRadius = definition.kind === 'browser' || definition.kind === 'arc' ? null : stores.option.round;
         createSnap();
-    }, [container, image, stores.option.frame, stores.option.round]);
+    }, [container, image, stores.option.frame, stores.option.perspective3d, stores.option.round]);
 
     useEffect(() => {
         const shadow = stores.option.shadow;
-        if (!shadow?.visible || stores.option.frame === 'macbookpro16' || isDeviceFrame(stores.option.frame)) {
+        const perspectiveOn = isPerspectiveActive(stores.option.perspective3d) && !isDeviceFrame(stores.option.frame);
+        if (!shadow?.visible || stores.option.frame === 'macbookpro16' || isDeviceFrame(stores.option.frame) || perspectiveOn) {
             container.shadow = null;
         } else {
             container.shadow = {
@@ -157,7 +164,7 @@ export default observer(function Screenshot({ parent, layer }) {
             };
         }
         createSnap();
-    }, [container, stores.option.frame, stores.option.shadow, stores.option.shadow?.visible, stores.option.shadow?.x, stores.option.shadow?.y, stores.option.shadow?.blur, stores.option.shadow?.spread, stores.option.shadow?.color]);
+    }, [container, stores.option.frame, stores.option.perspective3d, stores.option.shadow, stores.option.shadow?.visible, stores.option.shadow?.x, stores.option.shadow?.y, stores.option.shadow?.blur, stores.option.shadow?.spread, stores.option.shadow?.color]);
 
     useEffect(() => {
         image.scaleX = stores.option.scaleX ? -1 : 1;
@@ -207,7 +214,13 @@ export default observer(function Screenshot({ parent, layer }) {
             }
             : baseContentSize;
         const metrics = getFrameMetrics(frame, contentSize.width, contentSize.height, { headerSize: browserHeaderSize });
-        const { totalWidth, totalHeight, headerHeight } = metrics;
+        const perspectiveActive = isPerspectiveActive(stores.option.perspective3d) && !isDeviceFrame(frame);
+        const perspectiveGeometry = perspectiveActive
+            ? computePerspectiveGeometry(metrics.totalWidth, metrics.totalHeight, stores.option.perspective3d, stores.option.shadow)
+            : null;
+        const totalWidth = perspectiveGeometry ? perspectiveGeometry.totalWidth : metrics.totalWidth;
+        const totalHeight = perspectiveGeometry ? perspectiveGeometry.totalHeight : metrics.totalHeight;
+        const { headerHeight } = metrics;
         // 平面布局：scale 为二维缩放，rotation（Z 轴）直接作用于 container；
         // 旋转时 origin=center，x/y 是未缩放盒子的左上角（见下方换算）。
         const hasSpatialTransform = rotation !== 0;
@@ -228,15 +241,19 @@ export default observer(function Screenshot({ parent, layer }) {
         }
         positionX += offsetX;
         positionY += offsetY;
-        const decorationState = createFrameDecorations(frame, metrics, {
-            shadow: stores.option.shadow,
-            url: browserUrl,
-        });
+        const decorationState = perspectiveActive
+            ? { nodes: [], overlays: [], strokeWidth: null, stroke: null }
+            : createFrameDecorations(frame, metrics, {
+                shadow: stores.option.shadow,
+                url: browserUrl,
+            });
         const decorations = decorationState.nodes || [];
         const overlays = decorationState.overlays || [];
 
         decorations.forEach((node) => addBefore(container, node, box));
         overlays.forEach((node) => container.add(node));
+        container.overflow = perspectiveActive ? 'show' : 'hide';
+        container.hitFill = perspectiveActive ? 'pixel' : 'all';
         container.strokeWidth = decorationState.strokeWidth ?? null;
         container.stroke = decorationState.stroke ?? null;
         container.width = totalWidth;
@@ -254,10 +271,12 @@ export default observer(function Screenshot({ parent, layer }) {
         box.x = metrics.boxX;
         box.y = metrics.boxY;
         box.cornerRadius = metrics.screenRadius ?? null;
-        raster.x = metrics.deviceX || 0;
-        raster.y = metrics.deviceY || 0;
-        raster.width = metrics.deviceWidth || totalWidth;
-        raster.height = metrics.deviceHeight || totalHeight;
+        raster.x = perspectiveActive ? 0 : (metrics.deviceX || 0);
+        raster.y = perspectiveActive ? 0 : (metrics.deviceY || 0);
+        raster.width = perspectiveActive ? totalWidth : (metrics.deviceWidth || totalWidth);
+        raster.height = perspectiveActive ? totalHeight : (metrics.deviceHeight || totalHeight);
+        raster.__screenhelloFlatWidth = metrics.totalWidth;
+        raster.__screenhelloFlatHeight = metrics.totalHeight;
         const effectivePadding = hasIndependentBrowserHeader ? padding * scale : padding;
         const imageWidth = Math.max(1, metrics.boxWidth - effectivePadding);
         const imageHeight = Math.max(1, Math.round(imageWidth * metrics.boxHeight / Math.max(1, metrics.boxWidth)));
@@ -350,8 +369,11 @@ export default observer(function Screenshot({ parent, layer }) {
                 }
                 : baseContentSize;
             const nextMetrics = getFrameMetrics(frame, nextContentSize.width, nextContentSize.height, { headerSize: browserHeaderSize });
-            const nextWidth = nextMetrics.totalWidth;
-            const nextHeight = nextMetrics.totalHeight;
+            const nextPersp = perspectiveActive
+                ? computePerspectiveGeometry(nextMetrics.totalWidth, nextMetrics.totalHeight, stores.option.perspective3d, stores.option.shadow)
+                : null;
+            const nextWidth = nextPersp ? nextPersp.totalWidth : nextMetrics.totalWidth;
+            const nextHeight = nextPersp ? nextPersp.totalHeight : nextMetrics.totalHeight;
             if (nextRotation !== 0) {
                 const rad = nextRotation * Math.PI / 180;
                 const rotatedW = Math.abs(nextWidth * Math.cos(rad)) + Math.abs(nextHeight * Math.sin(rad));
@@ -387,32 +409,63 @@ export default observer(function Screenshot({ parent, layer }) {
             container.skewX = 0;
             container.skewY = 0;
             container.rotation = 0;
+            container.overflow = 'hide';
+            container.hitFill = 'all';
             box.cornerRadius = null;
             container.cornerRadius = getRasterDevice(stores.option.frame) ? 0 : stores.option.round;
         };
-    }, [box, container, image, raster, layer, layer.id, layer.transform.x, layer.transform.y, layer.transform.rotation, layer.transform.scale, runtimeImage?.width, runtimeImage?.height, stores.option.align, stores.option.browserHeaderSize, stores.option.browserUrl, stores.option.frame, stores.option.frameConf.width, stores.option.frameConf.height, stores.option.padding, stores.option.shadow]);
+    }, [box, container, image, raster, layer, layer.id, layer.transform.x, layer.transform.y, layer.transform.rotation, layer.transform.scale, runtimeImage?.width, runtimeImage?.height, stores.option.align, stores.option.browserHeaderSize, stores.option.browserUrl, stores.option.frame, stores.option.frameConf.width, stores.option.frameConf.height, stores.option.padding, stores.option.perspective3d, stores.option.shadow]);
 
     useEffect(() => {
         const device = getRasterDevice(stores.option.frame);
-        box.visible = !device;
-        raster.visible = Boolean(device);
-        if (!device) return undefined;
+        const perspectiveActive = !device && !isDeviceFrame(stores.option.frame) && isPerspectiveActive(stores.option.perspective3d);
+        box.visible = !device && !perspectiveActive;
+        raster.visible = Boolean(device || perspectiveActive);
+        if (!device && !perspectiveActive) return undefined;
         const controller = new AbortController();
         const effect = stores.renderTaskTracker.beginEffect(raster);
         let ownedUrl;
-        const loadFailed = () => { if (!controller.signal.aborted) effect.fail('device-render-failed'); };
+        const failCode = device ? 'device-render-failed' : 'perspective-render-failed';
+        const loadFailed = () => { if (!controller.signal.aborted) effect.fail(failCode); };
         raster.on(ImageEvent.ERROR, loadFailed);
         raster.fill = null;
         const displaySrc = stores.option.hdrEnabled && hdrImageUrl ? hdrImageUrl : runtimeImage?.src;
-        const factor = 1440 / Math.max(1, raster.width);
-        const options = { mode: stores.option.frameMode, padding: stores.option.padding * factor,
-            paddingBg: stores.option.paddingBg, round: stores.option.round * factor,
-            border: { ...stores.option.innerBorder, width: (stores.option.innerBorder?.width || 0) * factor },
-            flipX: stores.option.scaleX, flipY: stores.option.scaleY };
         const operation = stores.imageStore.enqueueProcessing(async () => {
             if (controller.signal.aborted) return null;
-            const { renderRasterDevice } = await import('@utils/renderRasterDevice');
-            return renderRasterDevice(device, displaySrc, options, controller.signal);
+            if (device) {
+                const factor = 1440 / Math.max(1, raster.width);
+                const options = {
+                    mode: stores.option.frameMode,
+                    padding: stores.option.padding * factor,
+                    paddingBg: stores.option.paddingBg,
+                    round: stores.option.round * factor,
+                    border: { ...stores.option.innerBorder, width: (stores.option.innerBorder?.width || 0) * factor },
+                    flipX: stores.option.scaleX,
+                    flipY: stores.option.scaleY,
+                };
+                const { renderRasterDevice } = await import('@utils/renderRasterDevice');
+                return renderRasterDevice(device, displaySrc, options, controller.signal);
+            }
+            const flatW = Math.max(1, Number(raster.__screenhelloFlatWidth) || Number(runtimeImage?.width) || 800);
+            const flatH = Math.max(1, Number(raster.__screenhelloFlatHeight) || Number(runtimeImage?.height) || 600);
+            const exportRatio = stores.option.exportPerspectiveRatio;
+            const { renderPerspectiveLayer } = await import('@utils/perspectiveRenderer');
+            const rendered = await renderPerspectiveLayer(displaySrc, flatW, flatH, {
+                frame: stores.option.frame,
+                browserUrl: stores.option.browserUrl,
+                browserHeaderSize: stores.option.browserHeaderSize,
+                padding: stores.option.padding,
+                paddingBg: stores.option.paddingBg,
+                round: stores.option.round,
+                innerBorder: stores.option.innerBorder,
+                shadow: stores.option.shadow,
+                perspective: stores.option.perspective3d,
+                flipX: stores.option.scaleX,
+                flipY: stores.option.scaleY,
+                quality: exportRatio ? 'export' : 'preview',
+                pixelRatio: exportRatio || 1.5,
+            }, controller.signal);
+            return rendered?.url || null;
         }).then(url => {
             if (!url) return;
             if (controller.signal.aborted) { URL.revokeObjectURL(url); return; }
@@ -420,17 +473,21 @@ export default observer(function Screenshot({ parent, layer }) {
             raster.fill = { type: 'image', url, mode: 'stretch' };
             stores.editor.createSnap('update', { force: true });
         }).catch(() => {
-            if (!controller.signal.aborted) effect.fail('device-render-failed');
+            if (!controller.signal.aborted) effect.fail(failCode);
         });
         stores.renderTaskTracker.track(operation);
         return () => {
             controller.abort(); effect.dispose(); raster.off(ImageEvent.ERROR, loadFailed); raster.fill = null;
             if (ownedUrl) URL.revokeObjectURL(ownedUrl);
         };
-    }, [box, raster, stores, stores.option.frame, stores.option.frameMode, stores.option.padding,
-        stores.option.paddingBg, stores.option.round, stores.option.innerBorder?.visible,
-        stores.option.innerBorder?.color, stores.option.innerBorder?.width, stores.option.scaleX,
-        stores.option.scaleY, stores.option.hdrEnabled, hdrImageUrl, runtimeImage?.src,
+    }, [box, raster, stores, stores.option.frame, stores.option.frameMode, stores.option.browserUrl,
+        stores.option.browserHeaderSize, stores.option.padding, stores.option.paddingBg, stores.option.round,
+        stores.option.innerBorder?.visible, stores.option.innerBorder?.color, stores.option.innerBorder?.width,
+        stores.option.shadow?.visible, stores.option.shadow?.x, stores.option.shadow?.y,
+        stores.option.shadow?.blur, stores.option.shadow?.spread, stores.option.shadow?.color,
+        stores.option.perspective3d, stores.option.exportPerspectiveRatio,
+        stores.option.scaleX, stores.option.scaleY, stores.option.hdrEnabled, hdrImageUrl,
+        layer.transform.scale, runtimeImage?.src,
         runtimeImage?.width, runtimeImage?.height, stores.option.frameConf.width, stores.option.frameConf.height]);
 
     useEffect(() => {

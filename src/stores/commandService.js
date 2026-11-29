@@ -1,6 +1,18 @@
 import { makeAutoObservable, runInAction } from 'mobx';
 import { isExportCancelled } from './exportService';
 import { MAX_PROJECT_IMAGES } from '../utils/projectDocument';
+import {
+    PROJECT_CODE_CARDS_MAX_BYTES,
+    estimateProjectCodeCardBytes,
+    hasRenderableCode,
+    normalizeCodeCard,
+} from '../utils/codeCardSchema';
+import {
+    PROJECT_MANIFEST_SOFT_LIMIT_BYTES,
+    estimateSerializedManifestBytes,
+    hasRenderableTextCard,
+    normalizeTextCard,
+} from '../utils/textCardSchema';
 import { getDefaultFrameSize, modKey, nanoid } from '../utils/utils';
 import { prepareRuntimeImage, releaseRuntimeImage } from '../utils/runtimeImage';
 import { captureScreen } from '../utils/captureScreen';
@@ -14,15 +26,21 @@ const LABELS = Object.freeze({
     'file.saveProject': '保存项目',
     'file.saveProjectAs': '另存为…',
     'file.addImages': '添加图片…',
+    'file.createCodeCard': '新建代码卡片…',
+    'file.createTextCard': '新建文本卡片…',
+    'file.openTemplates': '场景模板库…',
     'file.replaceActiveImage': '替换当前图片…',
     'file.captureScreen': '截取屏幕…',
     'file.openExport': '导出图片…',
+    'file.openMotionExport': '导出动图 (GIF/WebM)…',
     'file.quickExport': '使用当前设置快速导出',
     'file.copyFinalImage': '复制最终图片',
     'file.openBatch': '批量处理…',
     'file.openLibrary': '本地资料库…',
     'edit.undo': '撤销',
     'edit.redo': '重做',
+    'edit.editCodeCard': '编辑代码卡片…',
+    'edit.editTextCard': '编辑文本卡片…',
     'edit.duplicateSelection': '复制选中图层',
     'edit.deleteSelection': '删除选中内容',
     'edit.selectAllImages': '全选图片图层',
@@ -72,6 +90,7 @@ export const exportFailureMessage = (error, action, format, t) => {
     if (error?.code === 'export-stale' || error?.code === 'export-render-interacting') return t('画面已变化或仍在编辑，请停止操作后重新导出。');
     if (error?.code === 'export-render-timeout' || error?.code === 'export-compression-timeout') return t('等待画面或压缩处理超时，请降低尺寸后重试。');
     if (error?.code === 'export-effect-failed') return t('区域效果未能生成，已阻止导出；请重试以避免遗漏遮挡。');
+    if (error?.code === 'desktop-file-directory-invalid') return t('请选择目标文件所在的文件夹，然后重新保存。');
     if (error?.code === 'desktop-file-exists') return t('补全扩展名后的文件已存在，未覆盖原文件；请重新导出并选择其他文件名或明确选择要覆盖的文件');
     if (error?.code === 'export-avif-size-too-large') return t('AVIF 最多导出约 420 万像素，请降低倍率或画布尺寸');
     if (format === 'avif') return t('AVIF {0}失败，请改用 PNG 或 WebP', { 0: action });
@@ -123,6 +142,7 @@ export class CommandService {
         this._exportController = null;
         this._exportNoticeTimers = new Map();
         this._pageUnloadApprovalTimer = null;
+        this._templateGeneration = 0;
         makeAutoObservable(this, {
             root: false,
             get: false,
@@ -137,6 +157,7 @@ export class CommandService {
             _exportController: false,
             _exportNoticeTimers: false,
             _pageUnloadApprovalTimer: false,
+            _templateGeneration: false,
         }, { autoBind: true });
     }
 
@@ -171,13 +192,45 @@ export class CommandService {
         return null;
     }
 
+    getCropTargetId() {
+        if (this.root.isDisposed || this.isBusy || this.guardOpen) return null;
+        return this._replaceTargetId();
+    }
+
+    getEditableCodeCardLayer() {
+        const targetId = this.getCropTargetId();
+        if (!targetId) return null;
+        const layer = this.root.imageStore.layers.get(targetId);
+        return layer?.codeCard ? layer : null;
+    }
+
+    getEditableTextCardLayer() {
+        const targetId = this.getCropTargetId();
+        if (!targetId) return null;
+        const layer = this.root.imageStore.layers.get(targetId);
+        return layer?.textCard ? layer : null;
+    }
+
+    _exceedsManifestBudget(projectedLayers) {
+        const currentDoc = this.root.editor?.serializeProject?.();
+        const projectedDoc = currentDoc
+            ? { ...currentDoc, images: projectedLayers }
+            : { version: 2, images: projectedLayers };
+        return estimateSerializedManifestBytes(projectedDoc) > PROJECT_MANIFEST_SOFT_LIMIT_BYTES;
+    }
+
     _selectedUnlocked() {
         return this.root.imageStore.selectedList.filter((layer) => !layer.locked);
     }
 
     _descriptor(id, payload) {
         const { workspace, imageStore, history, option, editor } = this.root;
-        const workspaceOnly = id.startsWith('file.') && id !== 'file.copyFinalImage';
+        const workspaceOnly = id.startsWith('file.')
+            && id !== 'file.copyFinalImage'
+            && id !== 'file.createCodeCard'
+            && id !== 'file.createTextCard'
+            && id !== 'file.openTemplates'
+            && id !== 'file.openMotionExport';
         const visible = workspaceOnly ? workspace.enabled : true;
         const hasImage = imageStore.list.length > 0;
         const conflict = this.isBusy || this.guardOpen;
@@ -208,6 +261,8 @@ export class CommandService {
                     busy: conflict,
                 };
             case 'file.addImages':
+            case 'file.createCodeCard':
+            case 'file.createTextCard':
                 return {
                     enabled: !conflict && imageStore.list.length < MAX_PROJECT_IMAGES,
                     disabledReason: conflictReason || (imageStore.list.length >= MAX_PROJECT_IMAGES ? this.root.i18n.t("最多添加 {0} 张图片", { 0: MAX_PROJECT_IMAGES }) : null),
@@ -235,6 +290,7 @@ export class CommandService {
                 };
             }
             case 'file.openExport':
+            case 'file.openMotionExport':
             case 'file.quickExport':
                 return { enabled: !conflict && hasImage, disabledReason: conflictReason || (!hasImage ? this.root.i18n.t("请先添加图片") : null), busy: conflict };
             case 'file.copyFinalImage': {
@@ -245,18 +301,53 @@ export class CommandService {
                     busy: conflict,
                 };
             }
+            case 'file.openTemplates':
+                return { enabled: !conflict, disabledReason: conflictReason, busy: conflict };
             case 'file.openLibrary':
                 return { enabled: true, busy: false };
             case 'edit.undo':
                 return { enabled: !conflict && history.canUndo, disabledReason: conflictReason || this.root.i18n.t("没有可撤销的操作"), busy: conflict };
             case 'edit.redo':
                 return { enabled: !conflict && history.canRedo, disabledReason: conflictReason || this.root.i18n.t("没有可重做的操作"), busy: conflict };
-            case 'edit.duplicateSelection':
+            case 'edit.editCodeCard': {
+                const editableLayer = this.getEditableCodeCardLayer();
                 return {
-                    enabled: !conflict && unlocked.length > 0 && imageStore.list.length + unlocked.length <= MAX_PROJECT_IMAGES,
-                    disabledReason: conflictReason || (!unlocked.length ? this.root.i18n.t("请选择未锁定图片图层") : this.root.i18n.t("最多添加 {0} 张图片", { 0: MAX_PROJECT_IMAGES })),
+                    enabled: !conflict && Boolean(editableLayer),
+                    disabledReason: conflictReason || (!hasImage
+                        ? this.root.i18n.t("请先添加图片")
+                        : this.root.i18n.t("请只选择一个未锁定代码卡片图层")),
                     busy: conflict,
                 };
+            }
+            case 'edit.editTextCard': {
+                const editableLayer = this.getEditableTextCardLayer();
+                return {
+                    enabled: !conflict && Boolean(editableLayer),
+                    disabledReason: conflictReason || (!hasImage
+                        ? this.root.i18n.t("请先添加图片")
+                        : this.root.i18n.t("请只选择一个未锁定文本卡片图层")),
+                    busy: conflict,
+                };
+            }
+            case 'edit.duplicateSelection': {
+                const withinCount = imageStore.list.length + unlocked.length <= MAX_PROJECT_IMAGES;
+                const projectedLayers = [...imageStore.list, ...unlocked];
+                const withinCodeBudget = estimateProjectCodeCardBytes(projectedLayers) <= PROJECT_CODE_CARDS_MAX_BYTES;
+                const withinManifestBudget = !this._exceedsManifestBudget(projectedLayers);
+                return {
+                    enabled: !conflict && unlocked.length > 0 && withinCount && withinCodeBudget && withinManifestBudget,
+                    disabledReason: conflictReason || (
+                        !unlocked.length
+                            ? this.root.i18n.t("请选择未锁定图片图层")
+                            : (!withinCount
+                                ? this.root.i18n.t("最多添加 {0} 张图片", { 0: MAX_PROJECT_IMAGES })
+                                : (!withinCodeBudget
+                                    ? this.root.i18n.t("代码卡片总内容超出项目保存上限，请精简代码后重试")
+                                    : this.root.i18n.t("项目文档体积接近保存上限，请精简卡片内容或移除部分图层后重试")))
+                    ),
+                    busy: conflict,
+                };
+            }
             case 'edit.deleteSelection': {
                 const hasShape = Boolean(editor.app?.editor?.list?.some((item) => !item.__screenhelloImageId));
                 return { enabled: !conflict && (unlocked.length > 0 || hasShape), disabledReason: conflictReason || this.root.i18n.t("没有可删除的选中内容"), busy: conflict };
@@ -406,6 +497,12 @@ export class CommandService {
                     ? Boolean(await this._invokeUi('file.selectImages'))
                     : false;
             }
+            case 'file.createCodeCard':
+                return Boolean(await this._invokeUi('file.openCodeCard', { mode: 'create' }));
+            case 'file.createTextCard':
+                return Boolean(await this._invokeUi('file.openTextCard', { mode: 'create' }));
+            case 'file.openTemplates':
+                return Boolean(await this._invokeUi('file.openTemplates'));
             case 'file.replaceActiveImage': {
                 if (payload?.file) return this.replaceActiveImage(payload.file);
                 const selected = await this._pickLocalImages(false);
@@ -444,6 +541,8 @@ export class CommandService {
             }
             case 'file.openExport':
                 return Boolean(await this._invokeUi('file.openExport'));
+            case 'file.openMotionExport':
+                return Boolean(await this._invokeUi('file.openMotionExport'));
             case 'file.quickExport':
                 return this.downloadCurrentImage(payload?.confirmedSettings);
             case 'file.copyFinalImage':
@@ -456,6 +555,16 @@ export class CommandService {
                 this.root.history.undo(); return true;
             case 'edit.redo':
                 this.root.history.redo(); return true;
+            case 'edit.editCodeCard': {
+                const layer = this.getEditableCodeCardLayer();
+                if (!layer) return false;
+                return Boolean(await this._invokeUi('file.openCodeCard', { mode: 'edit', targetId: layer.id }));
+            }
+            case 'edit.editTextCard': {
+                const layer = this.getEditableTextCardLayer();
+                if (!layer) return false;
+                return Boolean(await this._invokeUi('file.openTextCard', { mode: 'edit', targetId: layer.id }));
+            }
             case 'edit.duplicateSelection':
                 return this.root.imageStore.duplicateSelected();
             case 'edit.deleteSelection':
@@ -696,7 +805,7 @@ export class CommandService {
         try {
             prepared = await prepareRuntimeImage(file, { role: 'replacement-image', platform: this.root.platform });
             if (this.root.isDisposed || !this.root.isActive || this._replaceTargetId() !== targetId) return false;
-            this.root.imageStore.replaceActiveResource(prepared, { targetId, commit: true });
+            this.root.imageStore.replaceActiveResource(prepared, { targetId, commit: true, codeCard: null, textCard: null });
             installed = true;
             return true;
         } catch {
@@ -705,6 +814,263 @@ export class CommandService {
         } finally {
             if (prepared && !installed) releaseRuntimeImage(prepared, this.root.platform);
             runInAction(() => { this.imageBusy = false; });
+        }
+    }
+
+    async cropActiveImage(blob, { targetId: requestedTargetId = null } = {}) {
+        if (this.root.isDisposed || !this.root.isActive || this.isBusy) return false;
+        const targetId = requestedTargetId || this._replaceTargetId();
+        if (!targetId || this._replaceTargetId() !== targetId) {
+            this.root.editor.message?.error?.(this.root.i18n.t("请只选择一个未锁定图片图层"));
+            return false;
+        }
+        const targetLayer = this.root.imageStore.layers.get(targetId);
+        if (!targetLayer || targetLayer.locked) {
+            this.root.editor.message?.error?.(this.root.i18n.t("请只选择一个未锁定图片图层"));
+            return false;
+        }
+        let prepared = null;
+        let installed = false;
+        this.imageBusy = true;
+        try {
+            const input = typeof File !== 'undefined' && !(blob instanceof File)
+                ? new File([blob], targetLayer.name || 'cropped.png', { type: blob?.type || 'image/png' })
+                : blob;
+            prepared = await prepareRuntimeImage(input, { role: 'replacement-image', platform: this.root.platform });
+            if (this.root.isDisposed || !this.root.isActive || this._replaceTargetId() !== targetId) return false;
+            this.root.imageStore.replaceActiveResource(prepared, { targetId, commit: false, codeCard: null, textCard: null });
+            installed = true;
+            if (this.root.option.size.type === 'auto' && this.root.imageStore.list.length === 1) {
+                const frame = getDefaultFrameSize(prepared.width, prepared.height);
+                this.root.option.setFrameSize(frame.width, frame.height);
+            }
+            this.root.history.commit('image:crop');
+            return true;
+        } catch {
+            this.root.editor.message?.error?.(this.root.i18n.t("裁剪失败，请重试"));
+            return false;
+        } finally {
+            if (prepared && !installed) releaseRuntimeImage(prepared, this.root.platform);
+            runInAction(() => { this.imageBusy = false; });
+        }
+    }
+
+    async applyCodeCard(blob, rawCodeCard, { mode = 'create', targetId: requestedTargetId = null } = {}) {
+        if (this.root.isDisposed || !this.root.isActive || this.isBusy) return false;
+        const codeCard = normalizeCodeCard(rawCodeCard);
+        if (!hasRenderableCode(codeCard.code)) {
+            this.root.editor.message?.error?.(this.root.i18n.t("请输入代码内容"));
+            return false;
+        }
+
+        const isEdit = mode === 'edit';
+        const targetId = isEdit ? (requestedTargetId || this._replaceTargetId()) : null;
+        if (isEdit) {
+            if (!targetId || this._replaceTargetId() !== targetId) {
+                this.root.editor.message?.error?.(this.root.i18n.t("请只选择一个未锁定代码卡片图层"));
+                return false;
+            }
+            const layer = this.root.imageStore.layers.get(targetId);
+            if (!layer || layer.locked || !layer.codeCard) {
+                this.root.editor.message?.error?.(this.root.i18n.t("请只选择一个未锁定代码卡片图层"));
+                return false;
+            }
+        } else if (this.root.imageStore.list.length >= MAX_PROJECT_IMAGES) {
+            this.root.editor.message?.error?.(this.root.i18n.t("最多添加 {0} 张图片", { 0: MAX_PROJECT_IMAGES }));
+            return false;
+        }
+
+        const projectedLayers = isEdit
+            ? this.root.imageStore.list.map((layer) => (layer.id === targetId ? { ...layer, codeCard } : layer))
+            : [...this.root.imageStore.list, { codeCard }];
+        if (estimateProjectCodeCardBytes(projectedLayers) > PROJECT_CODE_CARDS_MAX_BYTES) {
+            this.root.editor.message?.error?.(this.root.i18n.t("代码卡片总内容超出项目保存上限，请精简代码后重试"));
+            return false;
+        }
+        if (this._exceedsManifestBudget(projectedLayers)) {
+            this.root.editor.message?.error?.(this.root.i18n.t("项目文档体积接近保存上限，请精简卡片内容或移除部分图层后重试"));
+            return false;
+        }
+
+        let prepared = null;
+        let installed = false;
+        this.imageBusy = true;
+        try {
+            const safeTitle = (codeCard.title || 'code-card')
+                .replace(/[^A-Za-z0-9._-]+/g, '-')
+                .replace(/^-+|-+$/g, '')
+                .slice(0, 60) || 'code-card';
+            const fileName = safeTitle.endsWith('.png') ? safeTitle : `${safeTitle}.png`;
+            const input = typeof File !== 'undefined' && !(blob instanceof File)
+                ? new File([blob], fileName, { type: blob?.type || 'image/png' })
+                : blob;
+            prepared = await prepareRuntimeImage(input, {
+                role: isEdit ? 'replacement-image' : 'image',
+                platform: this.root.platform,
+            });
+            if (this.root.isDisposed || !this.root.isActive) return false;
+            if (isEdit && this._replaceTargetId() !== targetId) return false;
+
+            if (isEdit) {
+                this.root.imageStore.replaceActiveResource(prepared, { targetId, commit: false, codeCard, textCard: null });
+                installed = true;
+                if (this.root.option.size.type === 'auto' && this.root.imageStore.list.length === 1) {
+                    const frame = getDefaultFrameSize(prepared.width, prepared.height);
+                    this.root.option.setFrameSize(frame.width, frame.height);
+                }
+                this.root.history.commit();
+                return true;
+            }
+
+            const wasEmpty = this.root.imageStore.list.length === 0;
+            this.root.imageStore.add({ ...prepared, codeCard }, { select: true, commit: false });
+            installed = true;
+            if (wasEmpty && this.root.option.size.type === 'auto') {
+                const frame = getDefaultFrameSize(prepared.width, prepared.height);
+                this.root.option.setFrameSize(frame.width, frame.height);
+            }
+            if (wasEmpty) {
+                this.root.history.reset();
+            } else {
+                this.root.history.commit();
+            }
+            return true;
+        } catch {
+            this.root.editor.message?.error?.(this.root.i18n.t("代码卡片生成失败，请重试"));
+            return false;
+        } finally {
+            if (prepared && !installed) releaseRuntimeImage(prepared, this.root.platform);
+            runInAction(() => { this.imageBusy = false; });
+        }
+    }
+
+    async applyTextCard(blob, rawTextCard, { mode = 'create', targetId: requestedTargetId = null } = {}) {
+        if (this.root.isDisposed || !this.root.isActive || this.isBusy) return false;
+        const textCard = normalizeTextCard(rawTextCard);
+        if (!hasRenderableTextCard(textCard)) {
+            this.root.editor.message?.error?.(this.root.i18n.t("请输入卡片内容"));
+            return false;
+        }
+
+        const isEdit = mode === 'edit';
+        const targetId = isEdit ? (requestedTargetId || this._replaceTargetId()) : null;
+        if (isEdit) {
+            if (!targetId || this._replaceTargetId() !== targetId) {
+                this.root.editor.message?.error?.(this.root.i18n.t("请只选择一个未锁定文本卡片图层"));
+                return false;
+            }
+            const layer = this.root.imageStore.layers.get(targetId);
+            if (!layer || layer.locked || !layer.textCard) {
+                this.root.editor.message?.error?.(this.root.i18n.t("请只选择一个未锁定文本卡片图层"));
+                return false;
+            }
+        } else if (this.root.imageStore.list.length >= MAX_PROJECT_IMAGES) {
+            this.root.editor.message?.error?.(this.root.i18n.t("最多添加 {0} 张图片", { 0: MAX_PROJECT_IMAGES }));
+            return false;
+        }
+
+        const projectedLayers = isEdit
+            ? this.root.imageStore.list.map((layer) => (layer.id === targetId ? { ...layer, codeCard: undefined, textCard } : layer))
+            : [...this.root.imageStore.list, { textCard }];
+        if (this._exceedsManifestBudget(projectedLayers)) {
+            this.root.editor.message?.error?.(this.root.i18n.t("项目文档体积接近保存上限，请精简卡片内容或移除部分图层后重试"));
+            return false;
+        }
+
+        let prepared = null;
+        let installed = false;
+        this.imageBusy = true;
+        try {
+            const baseLabel = textCard.kind === 'changelog'
+                ? (textCard.changelogTitle || 'changelog-card')
+                : textCard.kind === 'quote'
+                    ? (textCard.quoteAuthor || 'quote-card')
+                    : (textCard.authorName || 'social-card');
+            const safeTitle = baseLabel
+                .replace(/[^A-Za-z0-9._-]+/g, '-')
+                .replace(/^-+|-+$/g, '')
+                .slice(0, 60) || `${textCard.kind}-card`;
+            const fileName = safeTitle.endsWith('.png') ? safeTitle : `${safeTitle}.png`;
+            const input = typeof File !== 'undefined' && !(blob instanceof File)
+                ? new File([blob], fileName, { type: blob?.type || 'image/png' })
+                : blob;
+            prepared = await prepareRuntimeImage(input, {
+                role: isEdit ? 'replacement-image' : 'image',
+                platform: this.root.platform,
+            });
+            if (this.root.isDisposed || !this.root.isActive) return false;
+            if (isEdit && this._replaceTargetId() !== targetId) return false;
+
+            if (isEdit) {
+                this.root.imageStore.replaceActiveResource(prepared, { targetId, commit: false, codeCard: null, textCard });
+                installed = true;
+                if (this.root.option.size.type === 'auto' && this.root.imageStore.list.length === 1) {
+                    const frame = getDefaultFrameSize(prepared.width, prepared.height);
+                    this.root.option.setFrameSize(frame.width, frame.height);
+                }
+                this.root.history.commit();
+                return true;
+            }
+
+            const wasEmpty = this.root.imageStore.list.length === 0;
+            this.root.imageStore.add({ ...prepared, textCard }, { select: true, commit: false });
+            installed = true;
+            if (wasEmpty && this.root.option.size.type === 'auto') {
+                const frame = getDefaultFrameSize(prepared.width, prepared.height);
+                this.root.option.setFrameSize(frame.width, frame.height);
+            }
+            if (wasEmpty) {
+                this.root.history.reset();
+            } else {
+                this.root.history.commit();
+            }
+            return true;
+        } catch {
+            this.root.editor.message?.error?.(this.root.i18n.t("文本卡片生成失败，请重试"));
+            return false;
+        } finally {
+            if (prepared && !installed) releaseRuntimeImage(prepared, this.root.platform);
+            runInAction(() => { this.imageBusy = false; });
+        }
+    }
+
+    /**
+     * 原子单步套用内置场景模板：保留当前用户图片与标注，支持竞态取消，只提交一步撤销历史。
+     */
+    async applySceneTemplate(templateId) {
+        if (this.root.isDisposed || !this.root.isActive || this.isBusy) return false;
+        const generation = this._templateGeneration + 1;
+        this._templateGeneration = generation;
+        try {
+            const { computeMultiLayerLayout, getSceneTemplate } = await import('@utils/sceneTemplates');
+            if (this.root.isDisposed || !this.root.isActive || generation !== this._templateGeneration) return false;
+            const template = getSceneTemplate(templateId);
+            if (!template) return false;
+
+            const unlocked = this.root.imageStore.list.filter((layer) => !layer.locked);
+            const targetWidth = template.fields?.size?.width || this.root.option.frameConf.width;
+            const targetHeight = template.fields?.size?.height || this.root.option.frameConf.height;
+            const layoutUpdates = template.multiLayout
+                ? computeMultiLayerLayout(template.multiLayout, unlocked, targetWidth, targetHeight)
+                : [];
+
+            runInAction(() => {
+                this.root.option.applyTemplateFields(template.fields);
+                if (layoutUpdates.length > 0) {
+                    this.root.imageStore.applyLayerTransforms(layoutUpdates);
+                }
+                this.root.history.commit();
+            });
+
+            if (template.minImages && unlocked.length < template.minImages) {
+                this.root.editor.message?.info?.(
+                    this.root.i18n.t("已套用场景样式；添加更多图片后可启用完整多图排版"),
+                );
+            }
+            return true;
+        } catch {
+            this.root.editor.message?.error?.(this.root.i18n.t("场景模板加载失败，请联网后重试"));
+            return false;
         }
     }
 

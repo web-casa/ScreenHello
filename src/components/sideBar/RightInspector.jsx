@@ -142,6 +142,10 @@ export const InspectorContent = observer(() => {
         });
     };
     const deviceFrame = isDeviceFrame(stores.option.frame);
+    const editableCodeCard = stores.commands.getEditableCodeCardLayer();
+    const editableTextCard = stores.commands.getEditableTextCardLayer();
+    const createCodeCardCommand = stores.commands.get('file.createCodeCard');
+    const createTextCardCommand = stores.commands.get('file.createTextCard');
     return (
         <RadixTheme appearance={stores.editor.isDark ? 'dark' : 'light'} accentColor="indigo" grayColor="slate" radius="medium" scaling="100%" className="shoteasy-inspector relative h-full flex flex-col">
             <div className="shoteasy-inspector__scroll flex-1 overflow-y-auto overflow-x-hidden px-4">
@@ -230,6 +234,56 @@ export const InspectorContent = observer(() => {
                         <label>{t("快速")}</label>
                         <div className="flex gap-3 items-center py-2">
                             <CropperImage />
+                            {editableCodeCard && (
+                                <IconButton
+                                    size="2"
+                                    variant="soft"
+                                    color="indigo"
+                                    aria-label={t("编辑代码卡片")}
+                                    title={t("编辑代码卡片")}
+                                    onClick={() => { void stores.commands.execute('edit.editCodeCard'); }}
+                                >
+                                    <Icon.CodeXml size={18} />
+                                </IconButton>
+                            )}
+                            {editableTextCard && (
+                                <IconButton
+                                    size="2"
+                                    variant="soft"
+                                    color="indigo"
+                                    aria-label={t("编辑文本卡片")}
+                                    title={t("编辑文本卡片")}
+                                    onClick={() => { void stores.commands.execute('edit.editTextCard'); }}
+                                >
+                                    <Icon.Type size={18} />
+                                </IconButton>
+                            )}
+                            {!stores.workspace.enabled && !editableCodeCard && (
+                                <IconButton
+                                    size="2"
+                                    variant="soft"
+                                    color="gray"
+                                    aria-label={t("新建代码卡片")}
+                                    title={t("新建代码卡片")}
+                                    disabled={!createCodeCardCommand.enabled}
+                                    onClick={() => { void createCodeCardCommand.execute(); }}
+                                >
+                                    <Icon.CodeXml size={18} />
+                                </IconButton>
+                            )}
+                            {!stores.workspace.enabled && !editableTextCard && (
+                                <IconButton
+                                    size="2"
+                                    variant="soft"
+                                    color="gray"
+                                    aria-label={t("新建文本卡片")}
+                                    title={t("新建文本卡片")}
+                                    disabled={!createTextCardCommand.enabled}
+                                    onClick={() => { void createTextCardCommand.execute(); }}
+                                >
+                                    <Icon.Type size={18} />
+                                </IconButton>
+                            )}
                             <IconButton size="2" variant="soft" color="gray" aria-label={t("水平翻转")} onClick={() => stores.option.toggleFlip('x')}><Icon.FlipHorizontal2 size={18} /></IconButton>
                             <IconButton size="2" variant="soft" color="gray" aria-label={t("垂直翻转")} onClick={() => stores.option.toggleFlip('y')}><Icon.FlipVertical2 size={18} /></IconButton>
                             <Position />

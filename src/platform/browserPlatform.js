@@ -215,7 +215,7 @@ export const browserPlatform = {
     export: {
         async download(data, name) {
             let objectUrl = '';
-            let href = '';
+            let href;
             if (typeof data !== 'string') {
                 objectUrl = browserPlatform.file.createObjectURL(data) || '';
                 href = objectUrl;

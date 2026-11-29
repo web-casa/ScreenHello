@@ -13,7 +13,7 @@
   "upstream": "Basiert auf Shoteasy. Für Code und optionale Grafiken gelten getrennte Lizenzen.",
   "browser": "Unterstützt: Chrome/Edge 111+, Firefox 128+, Safari 16.4+. Bildschirmaufnahme, Zwischenablage und Installation hängen von Browser und Berechtigungen ab.",
   "updated": "Inhalt geprüft",
-  "reviewed": "2026-09-13",
+  "reviewed": "2026-11-26",
   "labels": [
     "Überblick",
     "Gestaltung",
@@ -26,34 +26,34 @@
     {
       "title": "Schöne Screenshots. Auf deinem Gerät.",
       "seoTitle": "Screenshot-Editor: Funktionen und Datenschutz",
-      "description": "ScreenHello ist ein kostenloser, lokaler Screenshot-Editor. Ergänze Hintergründe, Browserrahmen und Markierungen und prüfe die Komprimierung, ohne Bilder hochzuladen.",
+      "description": "ScreenHello ist ein kostenloser, lokaler Screenshot- und Karten-Editor. Hintergründe, Rahmen, 3D-Perspektive, Code- und Textkarten, 18 Szenenvorlagen, Logo-Wasserzeichen und lokaler GIF-Export ohne Upload.",
       "sections": [
         [
           "Aus einem Screenshot wird eine Präsentation",
-          "Öffne ein lokales Bild, füge es aus der Zwischenablage ein oder nutze das Beispiel. Hintergründe, Abstand und Markierungen machen Produktneuigkeiten, Anleitungen und Beiträge verständlicher. Die Bildverarbeitung erfolgt auf deinem Gerät, ohne Konto oder Cloud-Synchronisierung."
+          "Öffne ein lokales Bild, füge es aus der Zwischenablage ein, probiere das Beispiel aus oder starte direkt mit einer Code-Karte, Text-/Social-Karte oder einer von 18 Szenenvorlagen. Ergänze Hintergründe, Abstand, 3D-Perspektive, Browserrahmen, Text- oder Bild-Logo-Wasserzeichen und Markierungen. Die gesamte Verarbeitung läuft auf deinem Gerät, ohne Konto oder Cloud-Synchronisierung."
         ],
         [
           "Bearbeiten und später fortsetzen",
-          "Ordne bis zu 12 Bildebenen an, mache Änderungen rückgängig und speichere eine portable .screenhello-Projektdatei. Sie ist deine eigene Sicherung. Automatische Browserentwürfe sind getrennte lokale Kopien und können beim Löschen von Websitedaten verloren gehen."
+          "Ordne bis zu 12 Bild- oder Kartenebenen an, blende Ebenen per Augen-Symbol ein oder aus, mache Änderungen rückgängig und speichere eine portable .screenhello-Projektdatei (inklusive Code-/Textkarten, 3D-Perspektive und Wasserzeichen). Sie ist deine eigene Sicherung; automatische Browserentwürfe können beim Löschen von Websitedaten verloren gehen."
         ],
         [
           "Web-Funktionen und Grenzen",
-          "Exportiere PNG, JPG, WebP oder AVIF und vergleiche eine Komprimierungsvorschau. Diese Seiten beschreiben den Web-Editor. Desktop-Versionen sind noch Testkandidaten; eine Chrome/Edge-Erweiterung ist geplant und kein fertiger Download. AVIF bietet nur Standardexport, ohne Qualitätsregler oder Komprimierungsvorschau."
+          "Exportiere PNG, JPG oder WebP mit lokaler Komprimierungsvorschau, Standard-AVIF oder rendere 5 nahtlose Mikroanimationen lokal als GIF89a (und browsergestütztes WebM). Diese Seiten beschreiben den Web-Editor. Desktop-Versionen sind noch Testkandidaten; eine Chrome/Edge-Erweiterung ist geplant und kein fertiger Download. AVIF bietet nur Standardexport, ohne Qualitätsregler oder Komprimierungsvorschau."
         ]
       ]
     },
     {
       "title": "Gib deinen Screenshots mehr Raum",
       "seoTitle": "Screenshots gestalten: Hintergrund, Abstand und Schatten",
-      "description": "Gestalte Screenshots lokal mit Hintergrund, Abstand, Rundungen, Schatten und Markierungen. ScreenHello bietet rückgängig machbare Änderungen und Stilvorlagen.",
+      "description": "Gestalte Screenshots lokal mit Hintergrund, Abstand, Rundungen, Schatten, 3D-Perspektive, Code-/Textkarten, Logo-Wasserzeichen und 18 Szenenvorlagen. Rückgängig machbare Bearbeitung inklusive.",
       "sections": [
         [
-          "1. Bild öffnen",
-          "Wähle eine Datei, ziehe sie in den Begrüßungsbereich oder füge ein Bild ein. Die Bildschirmaufnahme benötigt eine Browserfreigabe. Das Beispiel wird erst beim Anklicken geladen: im schmalen Fenster im Hochformat, auf Tablet- und Desktop-Breite im Querformat.",
+          "1. Bild öffnen oder Karte erstellen",
+          "Wähle eine Datei, ziehe sie in den Begrüßungsbereich, füge ein Bild ein oder nutze die Schnellaktionen für Code-Karten (14 Sprachen mit Offline-Syntaxhervorhebung, 6 Designs, Zeilen- und +/- Diff-Markierung), Text-/Social-Karten (Beitrag, Zitat, Changelog) oder die 18 Szenenvorlagen. Die Bildschirmaufnahme benötigt eine Browserfreigabe; das Beispiel lädt je nach Fensterbreite im Hoch- oder Querformat.",
           [
             {
-              "h": "Bis zu 12 Bilder",
-              "p": "Ein Projekt fasst höchstens 12 Bilder. Jedes behält Position, Größe und Darstellung."
+              "h": "Bis zu 12 Ebenen mit Sichtbarkeitsschalter",
+              "p": "Ein Projekt fasst höchstens 12 Bild- oder Kartenebenen. Jede behält Position, Größe und Darstellung und lässt sich über das Augen-Symbol vorübergehend aus- und einblenden; ausgeblendete Ebenen werden nicht exportiert und unterstützen Rückgängig/Wiederholen."
             },
             {
               "h": "Tastenkürzel",
@@ -119,27 +119,27 @@
           ]
         ],
         [
-          "2. Einen Stil entwickeln",
-          "Stelle Leinwandgröße, Innenabstand, Rundungen, Schatten und Innenrahmen ein. Wähle Farben, Verläufe, mitgelieferte oder eigene Hintergründe. Pfeile, Schrittnummern und Lupen verdeutlichen Details. Wiederkehrende Einstellungen lassen sich als lokale Vorlagen speichern."
+          "2. Stil, Vorlagen und Wasserzeichen kombinieren",
+          "Stelle Leinwandgröße (inklusive 1.618:1, OG 1200×630, Product Hunt, Xiaohongshu und LinkedIn), Innenabstand, Rundungen, Schatten und Innenrahmen ein. Wähle Farben, Verläufe, mitgelieferte oder eigene Hintergründe oder wende eine von 18 Szenenvorlagen in einem rückgängig machbaren Schritt an. Ergänze Text- oder lokal komprimierte Bild-Logo-Wasserzeichen (<= 64 KiB, 9er-Raster oder gekachelt) sowie Pfeile, Schrittnummern und Lupen."
         ],
         [
-          "3. Die gesamte Leinwand exportieren",
-          "Verwende PNG für Transparenz oder exportiere JPG, WebP und AVIF. JPG und WebP füllen transparente Bereiche weiß. Der Ansichtszoom ändert nicht die Ausgabegröße; dafür ist der Exportmaßstab zuständig. Prüfe Format und Pixelmaße vor dem Download."
+          "3. Standbilder oder Schleifen-Animationen exportieren",
+          "Verwende PNG für Transparenz oder exportiere JPG, WebP und AVIF (JPG und WebP füllen transparente Bereiche weiß). Für Produkt-Teaser wähle Datei → Animation exportieren, um 5 nahtlose Mikroanimationen lokal als GIF89a oder WebM zu kodieren. Der Ansichtszoom ändert nicht die Ausgabegröße; dafür ist der Exportmaßstab zuständig."
         ]
       ]
     },
     {
-      "title": "Browserrahmen und optionale Gerätemockups",
-      "seoTitle": "Browser- und Geräterahmen für Screenshots",
-      "description": "Ergänze Browserrahmen mit anpassbarer Adressleiste. Erfahre, wie Gerätegrafiken, Farben, Bildanpassung und Materiallizenzen in ScreenHello funktionieren.",
+      "title": "Browserrahmen, 3D-Perspektive und Gerätemockups",
+      "seoTitle": "Browserrahmen, 3D-Perspektive und Gerätemockups",
+      "description": "Ergänze Browserrahmen, 8 Live-Vorschau-3D-Perspektiven und freie Winkel. Erfahre, wie Gerätegrafiken, Ausschlussregeln, Anpassung und Lizenzen in ScreenHello funktionieren.",
       "sections": [
         [
-          "Eine Adresse anzeigen, nicht aufrufen",
-          "Wähle links einen Browserrahmen und passe die angezeigte URL sowie die Höhe der Werkzeugleiste an. Die Adresse ist lediglich Teil der Grafik. ScreenHello ruft die Website nicht auf und erstellt daraus keinen automatischen Screenshot."
+          "Browserrahmen und 3D-Perspektive ohne Seitenaufruf",
+          "Wähle links einen Browserrahmen und passe die angezeigte URL sowie die Höhe der Werkzeugleiste an; ScreenHello ruft die Adresse nicht auf. Links stehen außerdem 8 3D-Perspektivvorlagen mit Live-Vorschau sowie eigene Regler für X-/Y-/Z-Winkel und Perspektivabstand bereit, vollständig lokal gerendert und rückgängig machbar."
         ],
         [
-          "Geräte hängen vom Grafikpaket ab",
-          "Die Auswahl zeigt nur Grafiken des installierten Builds. Manche lokalen Installationen enthalten MacBook Air M2, iMac 24 Zoll, Surface Pro, Surface Studio oder Pixel 9 Pro. Die öffentliche Distribution garantiert diese Motive nicht. Auch Farben hängen vom installierten Paket ab."
+          "Gerätepaket und 3D-Ausschlussregel",
+          "Die Auswahl zeigt nur Grafiken des installierten Builds. Manche lokalen Installationen enthalten MacBook Air M2, iMac 24 Zoll, Surface Pro, Surface Studio oder Pixel 9 Pro; die öffentliche Distribution garantiert diese Motive nicht. Ein Raster-Geräterahmen setzt 3D automatisch auf flach zurück; umgekehrt wechselt ein 3D-Preset von einem Geräterahmen auf einen schlichten Browserrahmen."
         ],
         [
           "Proportionen und Lizenzen beachten",
@@ -148,9 +148,9 @@
       ]
     },
     {
-      "title": "Komprimierung mit sichtbarem Ergebnis",
-      "seoTitle": "PNG-, JPG- und WebP-Komprimierung und Export",
-      "description": "Vergleiche verlustfreie PNG-Optimierung, Farbreduktion, verlustfreies WebP und Qualitätsstufen. ScreenHello zeigt die tatsächliche Dateigröße vor dem Download.",
+      "title": "Komprimierung und lokaler Animations-Export",
+      "seoTitle": "PNG-, JPG- und WebP-Komprimierung und GIF-Export",
+      "description": "Vergleiche verlustfreie PNG-Optimierung, Farbreduktion, verlustfreies WebP und Qualitätsstufen sowie lokale GIF89a- und WebM-Mikroanimationen mit klaren Grenzen.",
       "sections": [
         [
           "Qualität 100 bedeutet nicht verlustfrei",
@@ -203,6 +203,10 @@
               }
             },
             {
+              "h": "Mikroanimationen und lokaler GIF-/WebM-Export",
+              "p": "Wähle aus 5 nahtlosen Schleifen-Animationen (Schweben, Atmen, 3D-Wiegen, Schwenken, Zoomen; 2s, 3s oder 4s bei 15 oder 24 fps). GIF89a wird lokal in einem Web Worker kodiert; WebM steht bereit, sofern MediaRecorder es im Browser unterstützt. Der Export rendert nur die aktuelle Leinwand und ist kein allgemeiner Video-Konverter."
+            },
+            {
               "note": "AVIF gibt es nur als Standardexport: ohne Qualitätsregler und ohne Kompressionsvorschau."
             }
           ]
@@ -220,23 +224,23 @@
     {
       "title": "Dein erstes ScreenHello-Projekt",
       "seoTitle": "ScreenHello-Anleitung: Import, Gestaltung und Export",
-      "description": "Bilder importieren, gestalten, speichern und exportieren: eine Anleitung zu ScreenHello, lokalen Entwürfen, portablen Sicherungen und Offline-Ressourcen.",
+      "description": "Bilder importieren, Code- oder Textkarten erstellen, Vorlagen und 3D-Perspektive nutzen, Projekte speichern und lokal als Bild oder GIF exportieren.",
       "sections": [
         [
-          "1. Beispiel öffnen oder Bild importieren",
-          "Wähle auf dieser Seite Editor öffnen und dann das Beispiel in der Mitte der Leinwand. Für einen eigenen Screenshot wähle eine lokale Bilddatei über die Bildauswahl. Warte, bis das Bild auf der Leinwand erscheint."
+          "1. Beispiel öffnen, Bild importieren oder Karte starten",
+          "Wähle auf dieser Seite Editor öffnen und dann das Beispiel in der Mitte der Leinwand oder nutze die Schnellaktionen für Code-Karte, Textkarte oder Szenenvorlagen. Für einen eigenen Screenshot öffne eine lokale Datei über die Bildauswahl."
         ],
         [
-          "2. Hintergrund und Rahmen einstellen",
-          "Wähle rechts einen einfarbigen Hintergrund, Farbverlauf oder ein Bild und passe Abstand, Ecken und Schatten an. Links stellst du Leinwandgröße und Browserrahmen ein. Ergänze bei Bedarf Pfeile über die untere Werkzeugleiste und prüfe, dass kein Text abgeschnitten wird."
+          "2. Hintergrund, Rahmen, 3D-Perspektive und Wasserzeichen",
+          "Wähle rechts einen Hintergrund, passe Abstand, Ecken, Schatten sowie Text- oder Logo-Wasserzeichen an und schalte Ebenen bei Bedarf über das Augen-Symbol um. Links stellst du Leinwandgröße, Browserrahmen, 3D-Perspektive oder 18 Szenenvorlagen ein."
         ],
         [
-          "3. Größe prüfen und PNG herunterladen",
-          "Öffne oben den Export. Wähle PNG, Standardexport und den Maßstab 1×. Prüfe die endgültigen Pixelmaße und lade das Bild herunter. Der Leinwandzoom ändert die Ausgabegröße nicht; 2× verdoppelt Breite und Höhe."
+          "3. Größe prüfen und Bild oder Animation exportieren",
+          "Öffne oben den Export, wähle PNG, Standardexport und Maßstab 1×, prüfe die Pixelmaße und lade das Bild herunter. Für Schleifen-Animationen öffne Datei → Animation exportieren, um GIF89a oder WebM lokal zu erzeugen."
         ],
         [
           "4. Bearbeitbares Projekt speichern",
-          "Speichere über das Dateimenü eine .screenhello-Projektdatei. Das heruntergeladene Bild ist das fertige Ergebnis; die Projektdatei erhält die bearbeitbaren Inhalte. Öffne sie später über das Dateimenü, um weiterzuarbeiten."
+          "Speichere über das Dateimenü eine .screenhello-Projektdatei. Heruntergeladene Bilder oder GIFs sind fertige Ergebnisse; die Projektdatei erhält Ebenen-Sichtbarkeit, Code-/Textkarten, 3D-Perspektive und Logo-Wasserzeichen."
         ],
         [
           "Projektdateien als Sicherung",
@@ -251,15 +255,15 @@
     {
       "title": "Deine Bilder bleiben auf deinem Gerät",
       "seoTitle": "Lokale Bildverarbeitung, Projekte und Datenschutz",
-      "description": "So verarbeitet ScreenHello Bilder lokal, speichert Browserentwürfe und lädt Ressourcen. Erfahre mehr über Datengrenzen, Sicherungen und das Löschen lokaler Daten.",
+      "description": "So verarbeitet ScreenHello Bilder, Code-/Textkarten, 3D-Ansichten, Logo-Wasserzeichen und GIF-/WebM-Animationen lokal im Browser ohne Upload.",
       "sections": [
         [
           "Was wird lokal verarbeitet?",
-          "Importierte Bilder, Bildschirmaufnahmen, Bearbeitung und Komprimierung werden im Browser auf deinem Gerät verarbeitet. Die Anwendung hat kein Backend für Bilduploads, kein Cloud-Konto und keine Cloud-Synchronisierung. Lokal bedeutet nicht, dass beim Laden der Website keine Netzwerkverbindungen entstehen."
+          "Importierte Bilder, Bildschirmaufnahmen, Code- und Textkarten, 3D-Perspektiven, eigene Logo-Wasserzeichen (<= 64 KiB) und Avatare (<= 32 KiB) sowie Bildkomprimierung und GIF89a-/WebM-Kodierung werden vollständig im Browser oder lokalen Web Worker verarbeitet. Es gibt kein Upload-Backend, kein Cloud-Konto und keine Synchronisierung. Lokal bedeutet nicht, dass beim Laden der Website keine Netzwerkverbindungen entstehen."
         ],
         [
           "Speicherung und Netzwerk",
-          "Projekte, Entwürfe und Vorlagen können in IndexedDB liegen; Sprach- und Darstellungsoptionen werden lokal gespeichert. Code, Symbole, Hintergründe und Encoder werden nach Bedarf angefordert. Der Hostinganbieter kann übliche Zugriffsdaten wie IP-Adresse und Browserkennung verarbeiten. Diese Quellcodeversion ergänzt weder Analyse-SDK noch Werbepixel oder Sitzungsaufzeichnung."
+          "Projekte, Entwürfe und Vorlagen können in IndexedDB liegen (einschließlich selbst hinzugefügter lokaler Avatar- oder Logo-Daten); Sprach- und Darstellungsoptionen werden lokal gespeichert. Code, Symbole, Hintergründe und Encoder werden nach Bedarf angefordert. Der Hostinganbieter kann übliche Zugriffsdaten wie IP-Adresse und Browserkennung verarbeiten. Diese Quellcodeversion ergänzt weder Analyse-SDK noch Werbepixel oder Sitzungsaufzeichnung."
         ],
         [
           "Daten löschen oder übertragen",

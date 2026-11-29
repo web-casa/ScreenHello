@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { createSiteArtifacts, SITE_LANGUAGES, SITE_TOPICS } from '../site/site.mjs';
 import { docsPagePath, legacyRedirects } from '../docs-site/src/lib/content.mjs';
+import { matchHeaderRules, parseHeadersText } from '../docs-site/src/lib/headers.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const output = path.resolve(root, process.env.SCREENHELLO_SEO_OUT_DIR || 'dist');
@@ -19,9 +20,34 @@ let pageBytes = 0;
 // 页面由 docs-site/（Fumadocs + Astro）生成：/docs/{locale}/{topic}/index.html。
 // site.artifacts 只含根级文件（sitemap/robots），因此这里直接扫描 dist/docs。
 const headers = await read('_headers');
+const parsedHeaders = parseHeadersText(headers);
 const docsRule = headers.split('\n\n').find(block => block.startsWith(`${site.options.base}docs/*`)) ?? '';
-check(!docsRule.includes('unsafe-inline'), 'docs-csp-unsafe-inline');
+check(!/script-src[^;]*'unsafe-inline'/.test(docsRule), 'docs-csp-unsafe-inline-script');
+check(docsRule.includes("style-src 'self' 'unsafe-inline'"), 'docs-csp-runtime-styles');
 check(docsRule.includes('Content-Security-Policy:'), 'docs-csp-missing');
+// 编辑器壳路由（/、/index.html、/404.html）与文档页均必须各自精确命中 1 条 CSP，禁止双头交集。
+for (const route of [
+    site.options.base,
+    `${site.options.base}index.html`,
+    `${site.options.base}404.html`,
+    `${site.options.base}docs/en/`,
+    `${site.options.base}docs/en/beautify/`,
+]) {
+    const csps = matchHeaderRules(parsedHeaders, route)
+        .filter(([name]) => name.toLowerCase() === 'content-security-policy')
+        .map(([, value]) => value);
+    check(csps.length === 1, `csp-count:${route}:${csps.length}`);
+    if (!route.includes('docs/') && csps[0]) {
+        const editorCsp = csps[0];
+        check(!/script-src[^;]*'unsafe-inline'/.test(editorCsp), `editor-csp-unsafe-inline-script:${route}`);
+        check(!/script-src[^;]*'unsafe-eval'/.test(editorCsp), `editor-csp-unsafe-eval:${route}`);
+        check(editorCsp.includes("script-src 'self' 'wasm-unsafe-eval'"), `editor-csp-wasm:${route}`);
+        check(editorCsp.includes("media-src 'self' blob:"), `editor-csp-media:${route}`);
+        check(editorCsp.includes("worker-src 'self' blob:"), `editor-csp-worker:${route}`);
+        check(editorCsp.includes("connect-src 'self' blob: data:"), `editor-csp-connect:${route}`);
+        check(editorCsp.includes("frame-ancestors 'none'"), `editor-csp-frame-ancestors:${route}`);
+    }
+}
 if (!site.options.indexable) {
     check(headers.startsWith('/*\n  X-Robots-Tag: noindex, follow'), 'preview-global-noindex');
     check(docsRule.includes('X-Robots-Tag: noindex, follow'), 'preview-docs-noindex');
@@ -84,6 +110,14 @@ check(!index.includes('SCREENHELLO_SEO_'), 'root-unprocessed-markers');
 check((index.match(/rel="canonical"/g) || []).length === 1, 'root-canonical');
 check(index.includes(`<link rel="canonical" href="${site.options.origin}${site.options.base}">`), 'root-canonical-base');
 check(index.includes(site.options.indexable ? 'index,follow,max-image-preview:large' : 'noindex,follow'), 'root-indexability');
+const rootEditorCsp = matchHeaderRules(parsedHeaders, site.options.base)
+    .find(([name]) => name.toLowerCase() === 'content-security-policy')?.[1] || '';
+for (const match of index.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    const [, attrs, body] = match;
+    if (/\bsrc\s*=/i.test(attrs) || /application\/ld\+json/i.test(attrs)) continue;
+    const digest = createHash('sha256').update(body, 'utf8').digest('base64');
+    check(rootEditorCsp.includes(`'sha256-${digest}'`), 'root-inline-script-not-hashed');
+}
 for (const slug of SITE_LANGUAGES) check(index.includes(`href="${site.options.base}docs/${slug}/"`), `root-discovery:${slug}`);
 const sitemap = await read('sitemap.xml');
 check((sitemap.match(/<loc>/g) || []).length === (site.options.indexable ? 43 : 0), 'sitemap-count');

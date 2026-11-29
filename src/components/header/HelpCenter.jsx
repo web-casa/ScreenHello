@@ -1,5 +1,6 @@
+import { EXTERNAL_HELP, openHelpLink } from '../../utils/helpLinks';
 import useI18n from '../../i18n/useI18n';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Button, Modal, Select } from 'antd';
 import { useId } from 'react';
 import { version as packageVersion } from '../../../package.json';
@@ -8,27 +9,7 @@ import useStores from '@stores/useStores';
 import { PrivacyCounter } from './PrivacyBadge';
 import { localeOptions } from '../../i18n/locales';
 
-const EXTERNAL_HELP = Object.freeze({
-    'help.documentation': 'https://github.com/web-casa/ScreenHello/tree/main/DOCS',
-    'help.reportIssue': 'https://github.com/web-casa/ScreenHello/issues',
-    'help.github': 'https://github.com/web-casa/ScreenHello',
-});
-
-const openExternal = (url) => {
-    const documentApi = globalThis.document;
-    if (!documentApi?.body) return false;
-    const anchor = documentApi.createElement('a');
-    anchor.href = url;
-    anchor.target = '_blank';
-    anchor.rel = 'noopener noreferrer';
-    anchor.style.display = 'none';
-    documentApi.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    return true;
-};
-
-const CONTENT = (t) => ({
+const CONTENT = (t, desktop = false, openHelp = () => {}) => ({
     'help.quickStart': {
         title: t('快速入门'),
         body: (
@@ -53,17 +34,23 @@ const CONTENT = (t) => ({
     'help.localPrivacy': {
         title: t('本地数据与隐私'),
         body: <>
-            <p>{t('图片编辑、项目、草稿和预设均在当前设备与浏览器中处理。ScreenHello 不要求云账号，也不会把图片上传到云端。清除浏览器站点数据可能移除草稿和资料库记录，请定期保存项目文件。')}</p>
+            <p>{desktop
+                ? t('桌面版在本机处理图片、项目、草稿与预设，无需云账号。请定期保存 .screenhello 项目文件；清理应用数据可能删除本地恢复副本。')
+                : t('图片编辑、项目、草稿和预设均在当前设备与浏览器中处理。ScreenHello 不要求云账号，也不会把图片上传到云端。清除浏览器站点数据可能移除草稿和资料库记录，请定期保存项目文件。')}</p>
+            {desktop && <p>{t('Windows 的 WebView2 运行时可能向 Microsoft 发送诊断与安全检查数据；页面计数为零不代表整个应用没有联网，也不代表图片被上传。')}</p>}
+            {desktop && <Button onClick={() => void openHelp('help.runtimePrivacy')}>WebView2 · {t('隐私')}</Button>}
             <p><PrivacyCounter /></p>
         </>,
     },
     'help.recovery': {
         title: t('项目恢复与备份'),
-        body: <p>{t('项目文件是你主动保存的可移动备份；自动草稿只是当前浏览器中的恢复副本，可能因空间不足或清理站点数据而消失。重要工作应保存为 `.screenhello` 项目文件。')}</p>,
+        body: <p>{desktop
+            ? t('桌面版在本机处理图片、项目、草稿与预设，无需云账号。请定期保存 .screenhello 项目文件；清理应用数据可能删除本地恢复副本。')
+            : t('项目文件是你主动保存的可移动备份；自动草稿只是当前浏览器中的恢复副本，可能因空间不足或清理站点数据而消失。重要工作应保存为 `.screenhello` 项目文件。')}</p>,
     },
     'help.about': {
         title: t('关于 ScreenHello'),
-        body: <p>ScreenHello Web {packageVersion} · {t('本地优先的截图美化与标注工具')} · MIT License.</p>,
+        body: <p>ScreenHello {desktop ? 'Desktop' : 'Web'} {packageVersion} · {t('本地优先的截图美化与标注工具')} · MIT License.</p>,
     },
 });
 
@@ -73,8 +60,15 @@ export default function HelpCenter({ returnFocus }) {
     const languageId = useId();
     const [topic, setTopic] = useState(null);
     const returnTarget = useRef(null);
+    const active = useRef(false);
+    const openHelp = useCallback(async (id) => {
+        const opened = await openHelpLink(stores.platform, id);
+        if (!opened && active.current) stores.editor.message?.error?.(t('无法打开系统浏览器，请检查默认浏览器设置。'));
+        return opened;
+    }, [stores, t]);
 
     useLayoutEffect(() => {
+        active.current = true;
         const internal = Object.keys(CONTENT(t)).map((id) => (
             stores.commands.registerUiAction(id, () => {
                 const activeElement = globalThis.document?.activeElement;
@@ -87,11 +81,14 @@ export default function HelpCenter({ returnFocus }) {
                 return true;
             })
         ));
-        const external = Object.entries(EXTERNAL_HELP).map(([id, url]) => (
-            stores.commands.registerUiAction(id, () => openExternal(url))
+        const external = Object.keys(EXTERNAL_HELP).map((id) => (
+            stores.commands.registerUiAction(id, () => openHelp(id))
         ));
-        return () => [...internal, ...external].forEach((cleanup) => cleanup());
-    }, [stores, t]);
+        return () => {
+            active.current = false;
+            [...internal, ...external].forEach((cleanup) => cleanup());
+        };
+    }, [stores, t, openHelp]);
 
     const restoreReturnFocus = () => {
         const target = returnTarget.current;
@@ -104,7 +101,7 @@ export default function HelpCenter({ returnFocus }) {
         setTopic(null);
         requestAnimationFrame(restoreReturnFocus);
     };
-    const content = topic ? CONTENT(t)[topic] : null;
+    const content = topic ? CONTENT(t, stores.platform?.kind === 'desktop', openHelp)[topic] : null;
 
     if (!content) return null;
 

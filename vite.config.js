@@ -1,5 +1,5 @@
 import { defineConfig, esmExternalRequirePlugin } from 'vite';
-import { cpSync, existsSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'path';
@@ -8,12 +8,14 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { createPwaOptions, normalizeWebBase } from './config/pwaConfig.js';
 import { upngCjsPlugin } from './config/upngCodecPlugin.mjs';
-import { radixCssPlugin } from './config/radixCss.mjs';
+import { radixCssPlugin, scopeLibraryRootSelectors, scopeRadixTokens } from './config/radixCss.mjs';
 import { libraryDeviceBoundaryPlugin } from './config/libraryDeviceBoundaryPlugin.mjs';
 import { devFaviconPlugin, readWebIconVersions, webFaviconPlugin } from './config/devFaviconPlugin.mjs';
 import { publicSitePlugin } from './config/seoPlugin.mjs';
 import { docsDevMiddleware } from './config/docsDevPlugin.mjs';
 import { resolveCodecPreloads, codecPreloadHashPlugin } from './config/codecPreload.mjs';
+import { buildEditorCsp, cspHash, extractInlineBlocks } from './docs-site/src/lib/csp.mjs';
+import { parseHeadersText, renderHeaders } from './docs-site/src/lib/headers.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const libraryPeers = Object.keys(pkg.peerDependencies || {});
@@ -38,10 +40,17 @@ const buildConf = {
         ...(type === 'lib' || desktopMode ? {} : { modulePreload: { resolveDependencies: resolveCodecPreloads } }),
         rolldownOptions: {
             output: {
-                // Keep all translations available offline without pushing the entry
-                // past the existing 1 MiB per-file precache budget.
+                // Keep all translations available offline and split stable runtime frameworks
+                // so every precached JS chunk stays well below the 1 MiB PWA file ceiling.
                 codeSplitting: {
-                    groups: [{ name: 'i18n-catalogs', test: /\/src\/i18n\/(?:catalog\.js|[^/]+\.json)$/ }],
+                    groups: [
+                        { name: 'vendor-react', priority: 40, test: /[\\/]node_modules[\\/](?:react|react-dom|scheduler)[\\/]/ },
+                        { name: 'vendor-rc', priority: 30, test: /[\\/]node_modules[\\/]@rc-component[\\/]/ },
+                        { name: 'vendor-antd', priority: 20, test: /[\\/]node_modules[\\/](?:antd|@ant-design|dayjs)[\\/]/ },
+                        { name: 'vendor-leafer', priority: 20, test: /[\\/]node_modules[\\/](?:leafer-ui|@leafer-ui|@leafer-in)[\\/]/ },
+                        { name: 'vendor-radix', priority: 20, test: /[\\/]node_modules[\\/]@radix-ui[\\/]/ },
+                        { name: 'i18n-catalogs', priority: 20, test: /[\\/]src[\\/]i18n[\\/](?:catalog\.js|[^/\\]+\.json)$/ },
+                    ],
                 },
             },
         },
@@ -126,11 +135,58 @@ if (type === 'lib') {
                 assetFileNames: (assetInfo) => assetInfo.name === 'style.css'
                     ? 'style.css'
                     : 'assets/[name]-[hash][extname]',
+                codeSplitting: {
+                    groups: [
+                        { name: 'vendor-leafer', test: /node_modules\/(?:leafer-ui|@leafer-ui\/|@leafer-in\/)/ },
+                        { name: 'i18n-catalogs', test: /\/src\/i18n\/(?:catalog\.js|[^/]+\.json)$/ },
+                    ],
+                },
             },
         },
         outDir: 'lib', // 打包后存放的目录文件
     }
 }
+
+// 仅在库产物构建（NODE_TYPE=lib）启用：
+// - pre 阶段去除全局 Tailwind Preflight 并替换 src/style/main.css 的 :root；
+// - post 阶段在 vite:css-post 产出最终 style.css 后，收敛 Tailwind theme/properties 与 Radix 顶层选择器，
+//   保证 lib/style.css 不污染宿主页面基础元素与主题变量。
+const libraryCssIsolationPlugins = () => ([
+    {
+        name: 'screenhello-library-css-isolation-pre',
+        enforce: 'pre',
+        transform(code, id) {
+            const file = id.split('?')[0].replaceAll('\\', '/');
+            if (!file.endsWith('/src/style/main.css')) return null;
+            const scoped = code
+                .replace(
+                    '@import "tailwindcss" source("../");',
+                    '@import "tailwindcss/theme.css" layer(theme);\n@import "tailwindcss/utilities.css" layer(utilities);\n@source "../";\n@import "@style/library-reset.css";',
+                )
+                .replace(
+                    /^(\s*):root\s*\{/mu,
+                    '$1:where(.shoteasy-app, .shoteasy-components, .shoteasy-portal, .radix-themes, [class*="shoteasy-"]) {',
+                );
+            return { code: scoped, map: null };
+        },
+    },
+    {
+        name: 'screenhello-library-css-isolation-post',
+        enforce: 'post',
+        generateBundle(_options, bundle) {
+            for (const output of Object.values(bundle)) {
+                if (output.type !== 'asset' || !output.fileName.endsWith('.css')) continue;
+                const rewrite = (css) => scopeLibraryRootSelectors(scopeRadixTokens(css));
+                if (typeof output.source === 'string') {
+                    output.source = rewrite(output.source);
+                } else if (output.source instanceof Uint8Array) {
+                    const decoded = new TextDecoder().decode(output.source);
+                    output.source = new TextEncoder().encode(rewrite(decoded));
+                }
+            }
+        },
+    },
+]);
 
 // 公开文档站由独立的 Astro + Fumadocs 应用生成（docs-site/），根应用只负责把它的
 // 产物并入同一个部署目录。docs-site/ 的构建后处理会写出含 hash CSP 的 _headers、
@@ -163,6 +219,29 @@ const docsSitePlugin = () => {
                 throw new Error('docs-site-not-built: run "pnpm build:docs" before the site build');
             }
             cpSync(docsDist, outDir, { recursive: true });
+            // 若 dist/index.html 含任何可执行内联脚本，自动计算其 SHA-256 并同步到编辑器 CSP。
+            const indexPath = path.join(outDir, 'index.html');
+            const headersPath = path.join(outDir, '_headers');
+            if (existsSync(indexPath) && existsSync(headersPath)) {
+                const indexHtml = readFileSync(indexPath, 'utf8');
+                const { scripts } = extractInlineBlocks(indexHtml);
+                if (scripts.length > 0) {
+                    const hashes = [...new Set(scripts.map((body) => cspHash(body)))];
+                    const nextEditorCsp = buildEditorCsp(hashes);
+                    const editorRoutes = new Set([webBase, `${webBase}index.html`, `${webBase}404.html`]);
+                    const parsed = parseHeadersText(readFileSync(headersPath, 'utf8'));
+                    const updated = parsed.map(([route, values]) => (
+                        editorRoutes.has(route)
+                            ? [route, values.map((v) => (
+                                v.startsWith('Content-Security-Policy:')
+                                    ? `Content-Security-Policy: ${nextEditorCsp}`
+                                    : v
+                            ))]
+                            : [route, values]
+                    ));
+                    writeFileSync(headersPath, renderHeaders(updated));
+                }
+            }
         },
     };
 };
@@ -232,7 +311,8 @@ export default defineConfig({
             indexable: process.env.SCREENHELLO_SITE_INDEXABLE !== 'false',
         })]),
         upngCjsPlugin(),
-        radixCssPlugin(),
+        ...(type === 'lib' ? libraryCssIsolationPlugins() : []),
+        radixCssPlugin({ scopeTokens: type === 'lib' }),
         tailwindcss(),
         react(),
         ...(type === 'lib'

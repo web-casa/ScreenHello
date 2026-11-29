@@ -5,6 +5,15 @@ import { waitWithSignal } from '@utils/exportAsync';
 import { showUndoToast } from '@utils/undoToast';
 import { isDeviceFrameId } from '@utils/rasterDeviceConfig';
 import {
+    isPerspectiveActive,
+    isPerspectiveBlockedFrame,
+    normalizePerspective,
+    perspectiveFromPreset,
+} from '@utils/perspectiveSchema';
+import { normalizeWatermark } from '@utils/watermarkSchema';
+import { PROJECT_MANIFEST_SOFT_LIMIT_BYTES, estimateSerializedManifestBytes } from '@utils/textCardSchema';
+import { text2Svg } from '@utils/utils';
+import {
     DEFAULT_PADDING_BACKGROUND,
     normalizeInnerBorder,
     normalizeOption,
@@ -74,6 +83,8 @@ export class Option {
     padding = 0;
     paddingBg = DEFAULT_PADDING_BACKGROUND;
     innerBorder = normalizeInnerBorder();
+    perspective3d = normalizePerspective();
+    exportPerspectiveRatio = null;
     round = 10;
     // 完整阴影配置（V1 由 0-6 强度档位迁移）；默认档 = 旧 shadow:3 的视觉
     shadow = shadowFromIntensity(3);
@@ -100,6 +111,7 @@ export class Option {
     align = 'center';
     waterImg = null;
     waterIndex = 1;
+    watermark = normalizeWatermark();
     hdrEnabled = false;
     size = {
         type: 'auto',
@@ -125,6 +137,13 @@ export class Option {
 
     get waterSvg() {
         return toJS(this.waterImg);
+    }
+
+    get hasActiveWatermark() {
+        if (this.watermark?.enabled && this.watermark.mode === 'image') {
+            return Boolean(this.watermark.imageDataUrl);
+        }
+        return Boolean(this.waterImg);
     }
 
     get mode() {
@@ -171,9 +190,94 @@ export class Option {
         this.root.history.commit('shadow:conf');
     }
 
+    setExportPerspectiveRatio(ratio) {
+        const next = Number(ratio);
+        this.exportPerspectiveRatio = Number.isFinite(next) && next > 1 ? Math.min(3, next) : null;
+    }
+
     setFrame(value) {
+        const resettingPerspective = isPerspectiveBlockedFrame(value) && isPerspectiveActive(this.perspective3d);
         this.frame = value;
+        if (resettingPerspective) {
+            this.perspective3d = normalizePerspective();
+            this.root.editor.message?.info?.(this.root.i18n.t("设备外框暂不支持 3D 透视，已自动重置为平面"));
+        }
         this.root.history.commit();
+    }
+
+    setPerspective(partial, { commit = true } = {}) {
+        const next = normalizePerspective({ ...this.perspective3d, ...partial });
+        if (isPerspectiveActive(next) && isPerspectiveBlockedFrame(this.frame)) {
+            this.frame = 'arc';
+            this.root.editor.message?.info?.(this.root.i18n.t("设备外框暂不支持 3D 透视，已自动切换为极简浏览器外框"));
+        }
+        this.perspective3d = next;
+        if (commit) this.root.history.commit('slider:perspective');
+    }
+
+    applyPerspectivePreset(presetId) {
+        const next = perspectiveFromPreset(presetId);
+        if (isPerspectiveActive(next) && isPerspectiveBlockedFrame(this.frame)) {
+            this.frame = 'arc';
+            this.root.editor.message?.info?.(this.root.i18n.t("设备外框暂不支持 3D 透视，已自动切换为极简浏览器外框"));
+        }
+        this.perspective3d = next;
+        this.root.history.commit();
+    }
+
+    /**
+     * 无历史提交副作用的原子字段写入（供场景模板单步事务使用）。
+     * 调用方必须在确认所有异步资源就绪后，于同一事务末尾只调用一次 history.commit()。
+     */
+    applyTemplateFields(fields = {}, preparedBackground = null) {
+        if (fields.size && typeof fields.size === 'object') {
+            this.size = { ...this.size, ...fields.size };
+            if (Number.isFinite(Number(fields.size.width)) && Number.isFinite(Number(fields.size.height))) {
+                this.frameConf.width = Math.round(Number(fields.size.width));
+                this.frameConf.height = Math.round(Number(fields.size.height));
+            }
+        }
+        if (typeof fields.frame === 'string') this.frame = fields.frame;
+        if (typeof fields.padding === 'number') this.padding = fields.padding;
+        if (typeof fields.paddingBg === 'string') this.paddingBg = normalizePaddingBackground(fields.paddingBg);
+        if (typeof fields.round === 'number') this.round = fields.round;
+        if (fields.innerBorder !== undefined) this.innerBorder = normalizeInnerBorder(fields.innerBorder);
+        if (fields.shadow !== undefined) this.shadow = normalizeShadow(fields.shadow);
+        if (typeof fields.align === 'string') this.align = fields.align;
+        if (typeof fields.backgroundGradientAngle === 'number') {
+            this.backgroundGradientAngle = clampGradientAngle(fields.backgroundGradientAngle);
+        }
+        if (fields.perspective3d !== undefined) {
+            this.perspective3d = isPerspectiveBlockedFrame(this.frame)
+                ? normalizePerspective()
+                : normalizePerspective(fields.perspective3d);
+        } else if (isPerspectiveBlockedFrame(this.frame)) {
+            this.perspective3d = normalizePerspective();
+        }
+        if (preparedBackground) {
+            this._backgroundAssets.add(preparedBackground.assetId);
+            this.background = preparedBackground.key;
+            this.backgroundAssetId = preparedBackground.assetId;
+            this.backgroundMode = preparedBackground.mode || 'cover';
+            this.backgroundAlign = preparedBackground.align || 'center';
+            this.frameConf.background = {
+                type: 'image',
+                url: preparedBackground.url,
+                mode: this.backgroundMode,
+                align: this.backgroundAlign,
+            };
+        } else if (typeof fields.background === 'string') {
+            const normalizedKey = normalizeBackgroundKey(fields.background);
+            const definition = getBackgroundDefinition(normalizedKey);
+            this.background = normalizedKey;
+            this.backgroundAssetId = null;
+            if (fields.backgroundGradientAngle == null && definition?.type === 'gradient') {
+                this.backgroundGradientAngle = getGradientPresetAngle(definition, this.backgroundGradientAngle);
+            }
+            this.frameConf.background = this.getBackgroundFill(definition);
+        } else {
+            this._syncGradientBackgroundFill();
+        }
     }
 
     setFrameMode(value) {
@@ -456,6 +560,7 @@ export class Option {
             && this.padding === 0
             && this.paddingBg === DEFAULT_PADDING_BACKGROUND
             && this.innerBorder.visible === false
+            && !isPerspectiveActive(this.perspective3d)
             && this.round === 10
             && shadow.visible === defaultShadow.visible
             && shadow.x === defaultShadow.x
@@ -474,6 +579,7 @@ export class Option {
         this.padding = 0;
         this.paddingBg = DEFAULT_PADDING_BACKGROUND;
         this.innerBorder = normalizeInnerBorder();
+        this.perspective3d = normalizePerspective();
         this.round = 10;
         this.shadow = shadowFromIntensity(3);
         this.root.history.commit('image:style-reset');
@@ -504,11 +610,46 @@ export class Option {
     }
     setWaterImg(value) {
         this.waterImg = value;
+        if (!value && this.watermark?.mode === 'text') {
+            this.watermark = normalizeWatermark({ ...this.watermark, enabled: false });
+        } else if (value) {
+            this.watermark = normalizeWatermark({ ...this.watermark, enabled: true, mode: 'text' });
+        }
         this.root.history.commit('water');
     }
     setWaterIndex(value) {
         this.waterIndex = value;
         this.root.history.commit('water');
+    }
+    setWatermark(patch = {}, { commit = true } = {}) {
+        const next = normalizeWatermark({ ...toJS(this.watermark), ...patch });
+        let nextWaterImg = null;
+        if (next.enabled && next.mode === 'text' && next.text.trim()) {
+            nextWaterImg = text2Svg({
+                text: next.text,
+                color: next.color,
+                angleDegrees: next.angle,
+            });
+        }
+        if (next.imageDataUrl && next.imageDataUrl !== this.watermark?.imageDataUrl) {
+            const currentDoc = this.root.editor?.serializeProject?.();
+            if (currentDoc) {
+                const projected = {
+                    ...currentDoc,
+                    option: { ...currentDoc.option, watermark: next, waterImg: nextWaterImg },
+                };
+                if (estimateSerializedManifestBytes(projected) > PROJECT_MANIFEST_SOFT_LIMIT_BYTES) {
+                    this.root.editor.message?.error?.(
+                        this.root.i18n.t("项目文档体积接近保存上限，请精简卡片内容或移除部分图层后重试"),
+                    );
+                    return false;
+                }
+            }
+        }
+        this.watermark = next;
+        this.waterImg = nextWaterImg;
+        if (commit) this.root.history.commit('water');
+        return true;
     }
     setHdrEnabled(value) {
         this.hdrEnabled = value;
@@ -536,6 +677,7 @@ export class Option {
             padding: this.padding,
             paddingBg: this.paddingBg,
             innerBorder: toJS(this.innerBorder),
+            perspective3d: toJS(this.perspective3d),
             round: this.round,
             shadow: toJS(this.shadow),
             frame: this.frame,
@@ -554,6 +696,7 @@ export class Option {
             align: this.align,
             waterImg: toJS(this.waterImg),
             waterIndex: this.waterIndex,
+            watermark: toJS(this.watermark),
             hdrEnabled: this.hdrEnabled,
             size: toJS(this.size),
             frameConf
@@ -578,6 +721,7 @@ export class Option {
             this.padding = next.padding;
             this.paddingBg = next.paddingBg;
             this.innerBorder = next.innerBorder;
+            this.perspective3d = next.perspective3d;
             this.round = next.round;
             this.shadow = next.shadow;
             this.frame = next.frame;
@@ -596,6 +740,7 @@ export class Option {
             this.align = next.align;
             this.waterImg = next.waterImg;
             this.waterIndex = next.waterIndex;
+            this.watermark = next.watermark;
             this.hdrEnabled = next.hdrEnabled;
             this.size = next.size;
             this.frameConf = next.frameConf;

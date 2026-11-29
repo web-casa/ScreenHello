@@ -1,18 +1,18 @@
 ---
-title: "Browser frames and optional device mockups"
-seoTitle: "Browser and device frames for screenshots"
-description: "Frame a screenshot with a configurable browser window in ScreenHello. Learn how device availability, colours, image fitting and artwork licences work."
-reviewed: "2026-09-13"
+title: "Browser frames, 3D perspective and device mockups"
+seoTitle: "Browser frames, 3D perspective and device mockups"
+description: "Frame a screenshot with browser chrome, 8 live-preview 3D perspective presets and custom angles in ScreenHello. Learn how device availability, mutual exclusion, fitting and licences work."
+reviewed: "2026-11-26"
 ---
 import BeforeAfter from '../../../src/components/BeforeAfter.astro';
 
-## A browser frame, without fetching a website
+## Browser chrome and 3D perspective, without fetching URLs
 
-Choose a browser frame from the left panel, enter the address shown in the title bar and adjust the toolbar size. The displayed address is decoration: ScreenHello does not visit the URL or capture that website automatically.
+Choose a browser frame from the left panel, enter the address shown in the title bar and adjust the toolbar size; the displayed address is decoration and ScreenHello never visits or captures that website. The left panel also provides 8 live-preview 3D perspective presets plus custom X/Y/Z rotation and perspective distance sliders, rendered locally and preserved in exports and undo history.
 
-### Browser chrome or device frame
+### Browser chrome, 3D perspective and device frames
 
-Browser chrome draws a title bar around the canvas and needs no extra assets. Raster device frames reproduce a specific screen and keep the source aspect ratio.
+Browser chrome and 3D perspective need no external assets. Selecting a raster device frame automatically resets 3D perspective to flat, while picking a 3D perspective preset switches an active device frame to minimal browser chrome so output stays predictable.
 
 > Raster device frames come from an optional local pack. When the pack is not installed the picker says so instead of showing an empty list, and every other feature keeps working.
 

@@ -66,7 +66,7 @@ export default observer(function Zoom() {
                     <Button type="text" aria-label={t("放大")} icon={<Icon.ZoomIn size={16} />} onClick={() => handleZoom('in')} />
                 </Tooltip>
                 <Dropdown menu={{ items, onClick: handleMenuClick }} placement="top">
-                    <Button type="text" className="shoteasy-zoom-value" aria-label={t("选择缩放比例")}>
+                    <Button type="text" className="shoteasy-zoom-value" aria-label={`${t("选择缩放比例")}: ${stores.editor.scale}%`}>
                         {stores.editor.scale}%
                     </Button>
                 </Dropdown>

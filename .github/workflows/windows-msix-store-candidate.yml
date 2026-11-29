@@ -25,7 +25,7 @@ on:
         description: Four-part MSIX version; the last part must be zero.
         required: true
         type: string
-        default: 1.0.5.0
+        default: 1.1.1.0
   push:
     branches: [build/msix-store-candidate-20260919]
 
@@ -33,12 +33,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-msix-store-${{ github.sha }}-${{ inputs.version || '1.0.5.0' }}
+  group: windows-msix-store-${{ github.sha }}-${{ inputs.version || '1.1.1.0' }}
   cancel-in-progress: false
 
 env:
   RUST_TOOLCHAIN: 1.96.0
-  SCREENHELLO_MSIX_VERSION: ${{ inputs.version || '1.0.5.0' }}
+  SCREENHELLO_MSIX_VERSION: ${{ inputs.version || '1.1.1.0' }}
   SCREENHELLO_MSIX_IDENTITY_NAME: ${{ vars.SCREENHELLO_MSIX_IDENTITY_NAME }}
   SCREENHELLO_MSIX_PUBLISHER: ${{ vars.SCREENHELLO_MSIX_PUBLISHER }}
   SCREENHELLO_MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.SCREENHELLO_MSIX_PUBLISHER_DISPLAY_NAME }}

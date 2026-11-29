@@ -53,7 +53,7 @@ export function requiredMemoryScenarios() {
     return scenes;
 }
 export const REQUIRED_GATES = ['output-decode-dimensions-mime-transparency', 'limits-serial-cancel-recovery-isolation', 'production-downloads', 'pwa-offline-update', 'licenses-provenance'];
-export const REQUIRED_DEVICES = ['native-amd64-minimum-browsers', 'macos-14-real-safari', 'representative-mobile'];
+export const REQUIRED_DEVICES = ['native-amd64-minimum-browsers', 'macos-15-real-safari', 'representative-mobile'];
 export function validateManifest(manifest) {
     assert.equal(manifest?.schema, MEMORY_POLICY, 'unknown memory policy');
     assert.ok(['release', 'instrumentation'].includes(manifest.scope), 'invalid scope');

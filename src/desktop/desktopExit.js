@@ -1,11 +1,18 @@
 import { Channel, invoke as tauriInvoke } from '@tauri-apps/api/core';
-import { createDesktopToken, isDesktopToken } from './desktopToken';
+import { DESKTOP_BRIDGE_EPOCH, createDesktopToken, isDesktopToken } from './desktopToken';
+
+let exitSubscriptionSequence = 0;
 
 export const subscribeDesktopExitRequests = async (decide, {
-    invoke = tauriInvoke, ChannelType = Channel, tokenFactory = createDesktopToken,
+    invoke = tauriInvoke,
+    ChannelType = Channel,
+    tokenFactory = createDesktopToken,
+    epoch = DESKTOP_BRIDGE_EPOCH,
 } = {}) => {
     const subscriptionToken = tokenFactory();
     if (typeof decide !== 'function' || !isDesktopToken(subscriptionToken)) throw new Error('desktop-exit-subscription-invalid');
+    exitSubscriptionSequence += 1;
+    const sequence = exitSubscriptionSequence;
     let active = true;
     let pending = false;
     const channel = new ChannelType(async (event) => {
@@ -22,7 +29,12 @@ export const subscribeDesktopExitRequests = async (decide, {
         }).catch(() => {});
     });
     try {
-        await invoke('desktop_subscribe_exit_requests', { subscriptionToken, onEvent: channel });
+        await invoke('desktop_subscribe_exit_requests', {
+            subscriptionToken,
+            onEvent: channel,
+            epoch,
+            sequence,
+        });
     } catch (error) {
         active = false;
         await invoke('desktop_unsubscribe_exit_requests', { subscriptionToken }).catch(() => {});

@@ -2,16 +2,17 @@ import { observer } from 'mobx-react-lite';
 import useStores from '@stores/useStores';
 import SizeBar from './SizeBar';
 import FrameBar from './FrameBar';
+import PerspectiveGallery from './PerspectiveGallery';
 
 /**
- * 左栏内容（M2.4）。桌面左栏与移动端抽屉共用。
- * 文档级设置：截图尺寸（SizeBar）与外框（FrameBar）。
- * （视觉 3D 旋转面板已移除：透视管线与外框装饰存在兼容问题且交互卡顿。）
+ * 左栏内容（M2.4 / N1）。桌面左栏与移动端抽屉共用。
+ * 文档级设置：截图尺寸（SizeBar）、外框（FrameBar）与 3D 视角预设（PerspectiveGallery）。
  */
 export const LeftRailContent = () => (
     <div className="shoteasy-rail-content flex flex-col gap-3 [&_label]:font-semibold [&_label]:text-sm">
         <SizeBar />
         <FrameBar />
+        <PerspectiveGallery />
     </div>
 );
 

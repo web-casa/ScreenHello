@@ -1,5 +1,8 @@
 use serde::Serialize;
-use std::sync::Mutex;
+use std::{
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 use tauri::{
     ipc::Channel,
     menu::{MenuBuilder, MenuItemBuilder},
@@ -11,6 +14,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 const TRAY_SHOW_ID: &str = "screenhello-show";
 const TRAY_CAPTURE_ID: &str = "screenhello-capture-primary";
 const TRAY_QUIT_ID: &str = "screenhello-quit";
+const PENDING_EVENT_TTL: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -59,11 +63,24 @@ pub(crate) struct DesktopSystemStatus {
     single_instance: &'static str,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct PendingSystemEvent {
+    source: SystemEventSource,
+    granted_at: Instant,
+}
+
+#[derive(Default)]
+struct SubscriberSlot {
+    current: Option<SystemSubscriber>,
+    epoch: Option<String>,
+    last_sequence: u64,
+}
+
 #[derive(Default)]
 pub(crate) struct DesktopSystemState {
     availability: Mutex<Availability>,
-    subscriber: Mutex<Option<SystemSubscriber>>,
-    pending: Mutex<Option<SystemEventSource>>,
+    subscriber: Mutex<SubscriberSlot>,
+    pending: Mutex<Option<PendingSystemEvent>>,
 }
 
 fn error_code(code: &'static str) -> String {
@@ -125,15 +142,16 @@ impl DesktopSystemState {
     }
 
     fn request_capture<R: Runtime>(&self, app: &AppHandle<R>, source: SystemEventSource) {
+        let granted_at = Instant::now();
         app.state::<crate::desktop_capture::CaptureSourceState>()
             .grant_primary_intent();
         let _ = show_main_window(app);
         let subscriber = match self.subscriber.lock() {
-            Ok(subscriber) => match subscriber.as_ref() {
+            Ok(slot) => match slot.current.as_ref() {
                 Some(subscriber) => subscriber.clone(),
                 None => {
                     if let Ok(mut pending) = self.pending.lock() {
-                        *pending = Some(source);
+                        *pending = Some(PendingSystemEvent { source, granted_at });
                     }
                     return;
                 }
@@ -148,21 +166,19 @@ impl DesktopSystemState {
         if subscriber.channel.send(event).is_ok() {
             return;
         }
-        if let Ok(mut current) = self.subscriber.lock() {
-            if current.as_ref().is_some_and(|candidate| {
+        if let Ok(mut slot) = self.subscriber.lock() {
+            if slot.current.as_ref().is_some_and(|candidate| {
                 candidate.owner == subscriber.owner && candidate.token == subscriber.token
             }) {
-                *current = None;
+                slot.current = None;
             }
-        }
-        if let Ok(current) = self.subscriber.lock() {
-            if current.is_none()
-                || current.as_ref().is_some_and(|candidate| {
+            if slot.current.is_none()
+                || slot.current.as_ref().is_some_and(|candidate| {
                     candidate.owner == subscriber.owner && candidate.token == subscriber.token
                 })
             {
                 if let Ok(mut pending) = self.pending.lock() {
-                    *pending = Some(source);
+                    *pending = Some(PendingSystemEvent { source, granted_at });
                 }
             }
         }
@@ -173,82 +189,108 @@ impl DesktopSystemState {
         owner: String,
         token: String,
         channel: Channel<SystemEvent>,
-    ) -> Result<(), String> {
-        let source = {
-            let mut subscriber = self
+        epoch: Option<&str>,
+        sequence: Option<u64>,
+    ) -> Result<bool, String> {
+        let pending_event = {
+            let mut slot = self
                 .subscriber
                 .lock()
                 .map_err(|_| error_code("desktop-system-state-unavailable"))?;
+            if let (Some(epoch), Some(sequence)) = (epoch, sequence) {
+                if !crate::native_files::valid_token(epoch) || sequence == 0 {
+                    return Err(error_code("desktop-system-subscription-invalid"));
+                }
+                if slot.epoch.as_deref() == Some(epoch) {
+                    if sequence <= slot.last_sequence {
+                        return Ok(false);
+                    }
+                    slot.last_sequence = sequence;
+                } else {
+                    slot.epoch = Some(epoch.to_owned());
+                    slot.last_sequence = sequence;
+                }
+            }
             let mut pending = self
                 .pending
                 .lock()
                 .map_err(|_| error_code("desktop-system-state-unavailable"))?;
-            *subscriber = Some(SystemSubscriber {
+            slot.current = Some(SystemSubscriber {
                 owner,
                 token: token.clone(),
                 channel: channel.clone(),
             });
-            pending.take()
+            pending
+                .take()
+                .filter(|item| item.granted_at.elapsed() < PENDING_EVENT_TTL)
         };
-        if let Some(source) = source {
+        if let Some(item) = pending_event {
             let event = SystemEvent {
                 schema_version: 1,
                 action: "capture-primary",
-                source,
+                source: item.source,
             };
             if channel.send(event).is_err() {
                 let _ = self.unsubscribe_by_token(&token);
-                if let Ok(mut pending) = self.pending.lock() {
-                    *pending = Some(source);
+                if item.granted_at.elapsed() < PENDING_EVENT_TTL {
+                    if let Ok(mut pending) = self.pending.lock() {
+                        *pending = Some(item);
+                    }
                 }
                 return Err(error_code("desktop-system-channel-unavailable"));
             }
         }
-        Ok(())
+        Ok(true)
     }
 
     fn unsubscribe(&self, owner: &str, token: &str) -> Result<bool, String> {
-        let mut subscriber = self
+        let mut slot = self
             .subscriber
             .lock()
             .map_err(|_| error_code("desktop-system-state-unavailable"))?;
-        let matches = subscriber
+        let matches = slot
+            .current
             .as_ref()
             .is_some_and(|subscriber| subscriber.owner == owner && subscriber.token == token);
         if matches {
-            *subscriber = None;
+            slot.current = None;
         }
         Ok(matches)
     }
 
     fn unsubscribe_by_token(&self, token: &str) -> Result<bool, String> {
-        let mut subscriber = self
+        let mut slot = self
             .subscriber
             .lock()
             .map_err(|_| error_code("desktop-system-state-unavailable"))?;
-        let matches = subscriber
+        let matches = slot
+            .current
             .as_ref()
             .is_some_and(|subscriber| subscriber.token == token);
         if matches {
-            *subscriber = None;
+            slot.current = None;
         }
         Ok(matches)
     }
 }
 
 fn tray_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use crate::native_locale::NativeTextKey;
     let show = MenuItemBuilder::with_id(
         TRAY_SHOW_ID,
-        crate::native_locale::text(app, "显示 ScreenHello"),
+        crate::native_locale::text(app, NativeTextKey::TrayShow),
     )
     .build(app)?;
     let capture = MenuItemBuilder::with_id(
         TRAY_CAPTURE_ID,
-        crate::native_locale::text(app, "截取主屏幕"),
+        crate::native_locale::text(app, NativeTextKey::TrayCapturePrimary),
     )
     .build(app)?;
-    let quit = MenuItemBuilder::with_id(TRAY_QUIT_ID, crate::native_locale::text(app, "退出"))
-        .build(app)?;
+    let quit = MenuItemBuilder::with_id(
+        TRAY_QUIT_ID,
+        crate::native_locale::text(app, NativeTextKey::Quit),
+    )
+    .build(app)?;
     MenuBuilder::new(app)
         .items(&[&show, &capture, &quit])
         .build()
@@ -327,11 +369,19 @@ pub(crate) fn desktop_subscribe_system_events<R: Runtime>(
     state: State<'_, DesktopSystemState>,
     subscription_token: String,
     on_event: Channel<SystemEvent>,
-) -> Result<(), String> {
+    epoch: Option<String>,
+    sequence: Option<u64>,
+) -> Result<bool, String> {
     if !crate::native_files::valid_token(&subscription_token) {
         return Err(error_code("desktop-system-subscription-invalid"));
     }
-    state.subscribe(window.label().to_owned(), subscription_token, on_event)
+    state.subscribe(
+        window.label().to_owned(),
+        subscription_token,
+        on_event,
+        epoch.as_deref(),
+        sequence,
+    )
 }
 
 #[tauri::command]
@@ -381,22 +431,60 @@ mod tests {
     #[test]
     fn subscription_replacement_and_exact_unsubscribe_are_isolated() {
         let state = DesktopSystemState::default();
+        let epoch_a = "1".repeat(48);
+        let epoch_b = "2".repeat(48);
         let first = Channel::new(|_| Ok(()));
         let second = Channel::new(|_| Ok(()));
-        state
-            .subscribe("main".to_owned(), TOKEN.to_owned(), first)
-            .unwrap();
-        state
-            .subscribe("main".to_owned(), "a".repeat(48), second)
-            .unwrap();
+        let stale = Channel::new(|_| Ok(()));
+        assert!(state
+            .subscribe(
+                "main".to_owned(),
+                TOKEN.to_owned(),
+                first,
+                Some(&epoch_a),
+                Some(1),
+            )
+            .unwrap());
+        assert!(state
+            .subscribe(
+                "main".to_owned(),
+                "a".repeat(48),
+                second,
+                Some(&epoch_a),
+                Some(2),
+            )
+            .unwrap());
+        // Delayed older subscribe in the same epoch must be ignored
+        assert!(!state
+            .subscribe(
+                "main".to_owned(),
+                "b".repeat(48),
+                stale,
+                Some(&epoch_a),
+                Some(1),
+            )
+            .unwrap());
         assert!(!state.unsubscribe("main", TOKEN).unwrap());
         assert!(state.unsubscribe("main", &"a".repeat(48)).unwrap());
+        // Fresh epoch after WebView reload resets ordering
+        assert!(state
+            .subscribe(
+                "main".to_owned(),
+                TOKEN.to_owned(),
+                Channel::new(|_| Ok(())),
+                Some(&epoch_b),
+                Some(1),
+            )
+            .unwrap());
     }
 
     #[test]
-    fn pending_event_is_coalesced_and_delivered_once() {
+    fn pending_event_is_coalesced_delivered_once_and_dropped_when_expired() {
         let state = DesktopSystemState::default();
-        *state.pending.lock().unwrap() = Some(SystemEventSource::Shortcut);
+        *state.pending.lock().unwrap() = Some(PendingSystemEvent {
+            source: SystemEventSource::Shortcut,
+            granted_at: Instant::now(),
+        });
         let messages = Arc::new(Mutex::new(Vec::new()));
         let received = messages.clone();
         let channel = Channel::new(move |body| {
@@ -406,11 +494,29 @@ mod tests {
             Ok(())
         });
         state
-            .subscribe("main".to_owned(), TOKEN.to_owned(), channel)
+            .subscribe("main".to_owned(), TOKEN.to_owned(), channel, None, None)
             .unwrap();
-        let messages = messages.lock().unwrap();
-        assert_eq!(messages.len(), 1);
-        assert!(messages[0].contains("capture-primary"));
+        assert_eq!(messages.lock().unwrap().len(), 1);
+        assert!(messages.lock().unwrap()[0].contains("capture-primary"));
+        assert!(state.pending.lock().unwrap().is_none());
+
+        // Expired pending event (> 5s TTL) must be dropped silently on subscribe
+        *state.pending.lock().unwrap() = Some(PendingSystemEvent {
+            source: SystemEventSource::Tray,
+            granted_at: Instant::now() - PENDING_EVENT_TTL - Duration::from_secs(1),
+        });
+        let expired_messages = Arc::new(Mutex::new(Vec::new()));
+        let expired_received = expired_messages.clone();
+        let channel2 = Channel::new(move |body| {
+            if let InvokeResponseBody::Json(value) = body {
+                expired_received.lock().unwrap().push(value);
+            }
+            Ok(())
+        });
+        state
+            .subscribe("main".to_owned(), "c".repeat(48), channel2, None, None)
+            .unwrap();
+        assert!(expired_messages.lock().unwrap().is_empty());
         assert!(state.pending.lock().unwrap().is_none());
     }
 }

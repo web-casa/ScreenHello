@@ -162,7 +162,7 @@ test('uses code-native backgrounds and defers low-frequency modules', async ({ p
     expect(requests.some(({ url, resourceType }) =>
         ['image', 'fetch'].includes(resourceType) && isDemoRequest(url))).toBe(false);
 
-    for (const deferredModule of ['DrawerBar.jsx', 'CropperDialog.jsx', 'EmojiPicker.jsx', 'BatchExportPanel.jsx', 'batchExportService.js', 'BatchRenderSession.jsx', 'avifEncoder.js', 'avifEncoder.worker.js', 'avif_enc.wasm']) {
+    for (const deferredModule of ['DrawerBar.jsx', 'CropperDialog.jsx', 'CodeCardDialog.jsx', 'TextCardDialog.jsx', 'MotionExportDialog.jsx', 'codeHighlighter.js', 'codeCardRenderer.js', 'textCardRenderer.js', 'perspectiveRenderer.js', 'SceneTemplateModal.jsx', 'sceneTemplates.js', 'animationPresets.js', 'animationFrameRenderer.js', 'gifEncoder.js', 'gifEncoder.worker.js', 'EmojiPicker.jsx', 'BatchExportPanel.jsx', 'batchExportService.js', 'BatchRenderSession.jsx', 'avifEncoder.js', 'avifEncoder.worker.js', 'avif_enc.wasm']) {
         expect(requests.some(({ url }) => new URL(url).pathname.endsWith(deferredModule))).toBe(false);
     }
 

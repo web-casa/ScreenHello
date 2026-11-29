@@ -12,3 +12,11 @@ export const createDesktopToken = () => {
 export const isDesktopToken = (value) => (
     typeof value === 'string' && DESKTOP_TOKEN_PATTERN.test(value)
 );
+
+export const DESKTOP_BRIDGE_EPOCH = (() => {
+    try {
+        return createDesktopToken();
+    } catch {
+        return '0'.repeat(48);
+    }
+})();

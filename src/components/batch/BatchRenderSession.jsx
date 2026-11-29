@@ -85,7 +85,7 @@ const BatchScene = observer(function BatchScene({ target, onReady }) {
             {stores.imageStore.list.map((layer) => (
                 <Screenshot key={`${layer.id}:${layer.zIndex}`} layer={layer} />
             ))}
-            {stores.option.waterImg && <Watermark />}
+            {stores.option.hasActiveWatermark && <Watermark />}
         </FrameBox>
     );
 });

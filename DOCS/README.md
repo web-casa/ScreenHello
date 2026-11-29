@@ -86,6 +86,7 @@
 | 导出与复制 UI | `src/components/sideBar/DownloadBar.jsx`、`src/components/sideBar/ExportPanel.jsx` |
 | 批量队列、ZIP 与隔离 renderer | `src/stores/batchStore.js`、`src/stores/batchExportService.js`、`src/components/batch/`、`src/utils/batchExport.js` |
 | 桌面/移动应用菜单与项目状态 | `src/components/header/AppMenuBar.jsx`、`src/components/header/ProjectStatus.jsx`、`src/components/header/HelpCenter.jsx` |
+| 动效、光照与微交互（体验层） | `src/style/experience.css`、`src/hooks/useStageMotion.js`、`src/hooks/usePressedKeys.js`，说明见 [experience-layer.md](./experience-layer.md) |
 | 响应式标注与缩放 | `src/components/editor/BottomToolbar.jsx`、`src/components/editor/Zoom.jsx`、`src/style/main.css` |
 | 本地资料库 | `src/components/workspace/WorkspacePanel.jsx`、`src/stores/workspaceStore.js` |
 | 实例级命令/替换保护 | `src/stores/commandService.js`、`src/components/workspace/WorkspaceGuardDialog.jsx` |
@@ -96,4 +97,12 @@
 | 背景预设 | `src/utils/backgroundConfig.js` |
 
 - [MAS / Microsoft Store 双架构开发与打包](./desktop-store-packaging.md)：独立渠道入口、凭据要求、原生验收缺口及后续顺序。
+- [MAS / Microsoft Store 上架规范与 Skills 调研](./desktop-store-readiness-research-2026-09-17.md)：官方政策核对、项目适配缺口、技能来源与建议顺序。
 - [六平台构建推进记录](./desktop-build-rollout-2026-09-17.md)：公开候选、实际失败、修复和验证边界。
+
+- [商店适配第一阶段记录](./desktop-store-phase-1-2026-09-17.md)：桌面标识、隐私边界、验证及政策待补资料。
+- [商店适配第二阶段记录](./desktop-store-phase-2-2026-09-17.md)：受限原生帮助链接、权限校验、测试及实机验收边界。
+- [商店适配第三阶段记录](./desktop-store-phase-3-2026-09-17.md)：MAS 保存目录授权、原子保存与取消处理、真实沙箱验收清单。
+- [商店适配第四阶段记录](./desktop-store-phase-4-2026-09-17.md)：ScreenCaptureKit API/系统基线核对、独立原生探针与未执行边界。
+- [商店适配第五阶段记录](./desktop-store-phase-5-2026-09-17.md)：公开 macOS 双主机编译、未授权保护检查、四份产物哈希和实际验收边界。
+- [商店适配第六阶段记录](./desktop-store-phase-6-2026-09-17.md)：MAS macOS 14+ ScreenCaptureKit 适配器、像素与超时边界、原生验证及待验收项。

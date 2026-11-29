@@ -15,24 +15,24 @@ const extract = (name) => {
     return notice.slice(start + startMarker.length, end).trim();
 };
 
-const tauriMitLicense = await read('node_modules/@tauri-apps/api/LICENSE_MIT');
+const tauriMitLicense = await read('node_modules/@tauri-apps/api/LICENSE-MIT');
 if (extract('tauri-mit') !== tauriMitLicense) fail('tauri-mit-license-mismatch');
 if (!notice.includes('## Tauri 2') || !notice.includes('Rust application runtime')) {
     fail('tauri-notice-invalid');
 }
 const clipboardPackage = JSON.parse(await read('node_modules/@tauri-apps/plugin-clipboard-manager/package.json'));
 const clipboardSpdx = await read('node_modules/@tauri-apps/plugin-clipboard-manager/LICENSE.spdx');
-if (clipboardPackage.version !== '2.3.3' || clipboardPackage.license !== 'MIT OR Apache-2.0') {
+if (clipboardPackage.version !== '2.5.0' || clipboardPackage.license !== 'MIT OR Apache-2.0') {
     fail('tauri-clipboard-package-license-invalid');
 }
 if (!clipboardSpdx.includes('PackageLicenseDeclared: MIT')
     || !clipboardSpdx.includes('The Tauri Programme in the Commons Conservancy')) {
     fail('tauri-clipboard-spdx-invalid');
 }
-if (!notice.includes('`tauri-plugin-dialog` 2.7.3')
-    || !notice.includes('`tauri-plugin-clipboard-manager` 2.3.3')
-    || !notice.includes('`tauri-plugin-global-shortcut` 2.3.2')
-    || !notice.includes('`tauri-plugin-single-instance` 2.4.4')) {
+if (!notice.includes('`tauri-plugin-dialog` 2.8.4')
+    || !notice.includes('`tauri-plugin-clipboard-manager` 2.5.0')
+    || !notice.includes('`tauri-plugin-global-shortcut` 2.4.1')
+    || !notice.includes('`tauri-plugin-single-instance` 2.5.5')) {
     fail('tauri-plugin-notice-invalid');
 }
 
@@ -40,10 +40,10 @@ const hasLockedCargoPackage = (name, version) => new RegExp(
     `\\[\\[package\\]\\]\\nname = "${name}"\\nversion = "${version.replaceAll('.', '\\.')}"(?:\\n|$)`,
     'u',
 ).test(cargoLock);
-if (!hasLockedCargoPackage('tauri-plugin-dialog', '2.7.3')
-    || !hasLockedCargoPackage('tauri-plugin-clipboard-manager', '2.3.3')
-    || !hasLockedCargoPackage('tauri-plugin-global-shortcut', '2.3.2')
-    || !hasLockedCargoPackage('tauri-plugin-single-instance', '2.4.4')) {
+if (!hasLockedCargoPackage('tauri-plugin-dialog', '2.8.4')
+    || !hasLockedCargoPackage('tauri-plugin-clipboard-manager', '2.5.0')
+    || !hasLockedCargoPackage('tauri-plugin-global-shortcut', '2.4.1')
+    || !hasLockedCargoPackage('tauri-plugin-single-instance', '2.5.5')) {
     fail('tauri-plugin-lock-version-invalid');
 }
 const getrandomLicense = extract('getrandom-mit');
@@ -56,8 +56,8 @@ if (!hasLockedCargoPackage('getrandom', '0.3.4')
 if (!notice.includes('## getrandom 0.3.4') || !notice.includes('opaque, process-local screenshot source tokens')) {
     fail('getrandom-notice-invalid');
 }
-if (!hasLockedCargoPackage('xcap', '0.9.8')
-    || !notice.includes('## xcap 0.9.8')
+if (!hasLockedCargoPackage('xcap', '0.9.11')
+    || !notice.includes('## xcap 0.9.11')
     || !notice.includes('Copyright 2024 nashaofu')
     || !notice.includes('The Apache License 2.0 terms are reproduced once')) {
     fail('xcap-apache-notice-invalid');
@@ -96,10 +96,10 @@ if (!seleniumLicense.startsWith('Apache License')) fail('selenium-webdriver-lice
 if (!axeLicense.startsWith('Mozilla Public License, version 2.0')) fail('axe-playwright-license-invalid');
 const seleniumToolNotice = extract('selenium-webdriver');
 const axeToolNotice = extract('axe-playwright');
-if (!seleniumToolNotice.includes('selenium-webdriver` 4.48.0') || !seleniumToolNotice.includes('Apache License 2.0')) {
+if (!seleniumToolNotice.includes('selenium-webdriver` 4.54.0') || !seleniumToolNotice.includes('Apache License 2.0')) {
     fail('selenium-webdriver-notice-invalid');
 }
-if (!axeToolNotice.includes('@axe-core/playwright` 4.13.0') || !axeToolNotice.includes('Mozilla Public License 2.0')) {
+if (!axeToolNotice.includes('@axe-core/playwright` 4.14.1') || !axeToolNotice.includes('Mozilla Public License 2.0')) {
     fail('axe-playwright-notice-invalid');
 }
 
@@ -119,20 +119,27 @@ if (!notice.includes('## libwebp codec bundled by @jsquash/webp 1.5.0')) {
     fail('libwebp-notice-invalid');
 }
 
+const gifencLicense = await read('node_modules/gifenc/LICENSE.md');
+if (extract('gifenc-mit') !== gifencLicense) fail('gifenc-mit-license-mismatch');
+if (!notice.includes('## gifenc 1.0.3') || !notice.includes('GIF89a encoding')) {
+    fail('gifenc-notice-invalid');
+}
+
 console.log(JSON.stringify({
     licenses: [
-        '@tauri-apps/api@2.11.1 / tauri@2.11.5 (MIT selected)',
-        'tauri-plugin-dialog@2.7.3 / tauri-plugin-clipboard-manager@2.3.3 / tauri-plugin-global-shortcut@2.3.2 / tauri-plugin-single-instance@2.4.4 (MIT selected)',
+        '@tauri-apps/api@2.12.5 / tauri@2.12.7 (MIT selected)',
+        'tauri-plugin-dialog@2.8.4 / tauri-plugin-clipboard-manager@2.5.0 / tauri-plugin-global-shortcut@2.4.1 / tauri-plugin-single-instance@2.5.5 (MIT selected)',
         'getrandom@0.3.4 (MIT selected)',
         'tempfile@3.27.0 (MIT selected)',
-        'xcap@0.9.8 (Apache-2.0)',
-        'vite-plugin-pwa@1.3.0',
+        'xcap@0.9.11 (Apache-2.0)',
+        'vite-plugin-pwa@2.0.0',
         ...workboxPackages,
-        'selenium-webdriver@4.48.0 (development only)',
-        '@axe-core/playwright@4.13.0 (development only)',
+        'selenium-webdriver@4.54.0 (development only)',
+        '@axe-core/playwright@4.14.1 (development only)',
         '@jsquash/avif@2.1.1',
         '@jsquash/webp@1.5.0',
         'libwebp codec (bundled by @jsquash/webp@1.5.0)',
+        'gifenc@1.0.3 (MIT)',
     ],
     distributedLicenseTextsMatch: true,
     developmentToolNoticeMetadataMatch: true,

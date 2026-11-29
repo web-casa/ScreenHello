@@ -13,7 +13,7 @@
   "upstream": "Basado en Shoteasy. El código y los recursos gráficos opcionales tienen licencias independientes.",
   "browser": "Compatible con Chrome/Edge 111+, Firefox 128+ y Safari 16.4+. La captura, el portapapeles y la instalación dependen del navegador y de sus permisos.",
   "updated": "Contenido revisado",
-  "reviewed": "2026-09-13",
+  "reviewed": "2026-11-26",
   "labels": [
     "Introducción",
     "Diseño",
@@ -26,34 +26,34 @@
     {
       "title": "Capturas más cuidadas, en tu dispositivo",
       "seoTitle": "Editor de capturas: funciones y privacidad",
-      "description": "ScreenHello es un editor gratuito de capturas con procesamiento local. Añade fondos, marcos y anotaciones y revisa la compresión sin subir tus imágenes.",
+      "description": "ScreenHello es un editor gratuito y local de capturas y tarjetas visuales. Añade fondos, marcos, perspectiva 3D, tarjetas de código o texto, 18 plantillas, marcas de agua con logotipo y exportación GIF local.",
       "sections": [
         [
           "De captura a imagen de presentación",
-          "Abre una imagen local, pégala desde el portapapeles o prueba el ejemplo. Añade espacio, fondos, marcos y anotaciones para novedades de producto, tutoriales o publicaciones. Las imágenes se procesan en tu dispositivo, sin cuenta ni sincronización en la nube."
+          "Abre una imagen local, pégala desde el portapapeles, prueba el ejemplo o crea al instante una tarjeta de código, una tarjeta de texto/social o aplica una de las 18 plantillas integradas. Añade espacio, fondos, perspectiva 3D, marcos de navegador, marcas de agua de texto o logotipo y anotaciones. Todo se procesa en tu dispositivo, sin cuenta ni nube."
         ],
         [
           "Conserva un proyecto editable",
-          "Organiza hasta 12 capas de imagen, deshaz cambios y guarda un archivo portátil .screenhello. Ese archivo es tu copia de seguridad. Los borradores automáticos del navegador son copias locales independientes que pueden desaparecer al borrar los datos del sitio."
+          "Organiza hasta 12 capas de imagen o tarjeta, oculta o muestra capas con el botón de visibilidad, deshaz cambios y guarda un archivo portátil .screenhello (con tarjetas de código/texto, perspectiva 3D y marca de agua). Es tu copia de seguridad; los borradores automáticos del navegador pueden borrarse al limpiar los datos del sitio."
         ],
         [
           "Funciones y estado de publicación",
-          "Exporta PNG, JPG, WebP o AVIF y compara una vista previa de compresión antes de descargar. Estas páginas describen el editor web. Las versiones de escritorio siguen en pruebas y la extensión para Chrome/Edge está prevista, no disponible como descarga definitiva. AVIF solo ofrece exportación estándar, sin control de calidad ni vista previa de compresión."
+          "Exporta PNG, JPG o WebP con vista previa de compresión, AVIF estándar, o genera 5 microanimaciones en bucle en GIF89a local (y WebM si el navegador lo admite). Estas páginas describen el editor web. Las versiones de escritorio siguen en pruebas y la extensión para Chrome/Edge está prevista. AVIF solo ofrece exportación estándar, sin control de calidad ni vista previa de compresión."
         ]
       ]
     },
     {
       "title": "Dale espacio a lo importante",
       "seoTitle": "Cómo mejorar capturas: fondos, espacio y sombras",
-      "description": "Mejora capturas localmente con fondos, márgenes, esquinas redondeadas, sombras y anotaciones. ScreenHello permite deshacer cambios y guardar estilos reutilizables.",
+      "description": "Mejora capturas localmente con fondos, márgenes, perspectiva 3D, tarjetas de código y texto, 18 plantillas, marca de agua con logotipo y capas ocultables.",
       "sections": [
         [
-          "1. Importa una imagen",
-          "Selecciona un archivo, arrástralo a la pantalla inicial o pega una imagen. Capturar la pantalla requiere permiso del navegador. El ejemplo se carga al pulsar: vertical en ventanas estrechas y horizontal con anchura de tableta u ordenador.",
+          "1. Importa una imagen o crea una tarjeta",
+          "Selecciona un archivo, arrástralo a la pantalla inicial, pega una imagen o usa los accesos rápidos para crear una tarjeta de código (14 lenguajes sin conexión, 6 temas, líneas resaltadas y modo +/- diff), una tarjeta de texto/social (publicación, cita o registro de cambios) o abrir la galería de 18 plantillas. Capturar pantalla requiere permiso del navegador.",
           [
             {
-              "h": "Hasta 12 imágenes",
-              "p": "Un proyecto admite como máximo 12 imágenes. Cada una conserva su posición, tamaño y aspecto."
+              "h": "Hasta 12 capas con botón de visibilidad",
+              "p": "Un proyecto admite como máximo 12 capas de imagen o tarjeta. Cada una conserva su posición y aspecto y puede ocultarse o mostrarse desde la lista sin borrarla; las capas ocultas no se exportan y forman parte del historial de deshacer."
             },
             {
               "h": "Atajos de teclado",
@@ -119,27 +119,27 @@
           ]
         ],
         [
-          "2. Crea un estilo coherente",
-          "Ajusta tamaño del lienzo, margen interior, esquinas, sombra y borde interior. Elige colores, degradados, fondos incluidos o una imagen propia. Explica detalles con flechas, números de paso y lupas. Guarda los ajustes habituales como estilos locales."
+          "2. Crea un estilo, aplica plantillas y marca de agua",
+          "Ajusta el tamaño del lienzo (incluidos 1.618:1, OG 1200×630, Product Hunt, Xiaohongshu y LinkedIn), margen interior, esquinas, sombra y borde interior. Elige colores, degradados, fondos propios o aplica cualquiera de las 18 plantillas en un paso reversible. Añade marcas de agua de texto o logotipo local comprimido (<= 64 KiB, cuadrícula 3×3 o mosaico), flechas, pasos y lupas."
         ],
         [
-          "3. Exporta la composición completa",
-          "Usa PNG si necesitas transparencia; también puedes exportar JPG, WebP y AVIF. JPG y WebP rellenan de blanco las zonas transparentes. El zoom solo cambia la vista; la escala de exportación cambia los píxeles finales. Revisa formato y dimensiones antes de descargar."
+          "3. Exporta imágenes fijas o animaciones en bucle",
+          "Usa PNG para transparencia o exporta JPG, WebP y AVIF (JPG y WebP rellenan de blanco las zonas transparentes). Para bucles animados, abre Archivo → Exportar animación para previsualizar 5 microanimaciones y codificar GIF89a o WebM localmente. El zoom solo cambia la vista; la escala cambia los píxeles finales."
         ]
       ]
     },
     {
-      "title": "Marcos de navegador y dispositivos opcionales",
-      "seoTitle": "Marcos de navegador y dispositivo para capturas",
-      "description": "Añade un marco de navegador con dirección y barra ajustables. Consulta la disponibilidad de dispositivos, colores, modos de ajuste y licencias en ScreenHello.",
+      "title": "Marcos de navegador, perspectiva 3D y dispositivos",
+      "seoTitle": "Marcos de navegador, perspectiva 3D y dispositivos",
+      "description": "Añade marcos de navegador, 8 ajustes preestablecidos de perspectiva 3D con vista previa y ángulos personalizados. Consulta exclusión mutua, ajuste y licencias.",
       "sections": [
         [
-          "Mostrar una dirección no es visitar la web",
-          "Elige un marco en el panel izquierdo y ajusta la URL visible y el tamaño de la barra superior. Esa dirección es decorativa: ScreenHello no visita el sitio ni captura automáticamente la página indicada."
+          "Marcos de navegador y perspectiva 3D sin visitar webs",
+          "Elige un marco en el panel izquierdo y ajusta la URL visible y el tamaño de la barra superior; ScreenHello no visita ni captura esa web. El panel izquierdo también incluye 8 ajustes de perspectiva 3D con vista previa en vivo y controles de ángulos X/Y/Z y distancia, renderizados localmente."
         ],
         [
-          "Depende de los recursos instalados",
-          "El selector solo muestra recursos disponibles en la compilación actual. Algunas instalaciones locales pueden incluir MacBook Air M2, iMac de 24 pulgadas, Surface Pro, Surface Studio o Pixel 9 Pro. La distribución pública no garantiza estos recursos ni todos sus colores."
+          "Recursos de dispositivo y exclusión mutua con 3D",
+          "El selector solo muestra recursos disponibles en la compilación actual. Algunas instalaciones locales pueden incluir MacBook Air M2, iMac de 24 pulgadas, Surface Pro, Surface Studio o Pixel 9 Pro; la distribución pública no los garantiza. Elegir un marco de dispositivo restablece el 3D a plano, y elegir 3D cambia un marco de dispositivo por un marco de navegador mínimo."
         ],
         [
           "Proporciones y licencias",
@@ -148,9 +148,9 @@
       ]
     },
     {
-      "title": "Comprueba la compresión antes de descargar",
-      "seoTitle": "Guía de compresión y exportación PNG, JPG y WebP",
-      "description": "Compara PNG sin pérdida, reducción de colores, WebP sin pérdida y niveles de calidad. ScreenHello muestra el tamaño real de la exportación y sus límites.",
+      "title": "Compresión y exportación local de animaciones",
+      "seoTitle": "Guía de compresión PNG, JPG, WebP y exportación GIF",
+      "description": "Compara PNG sin pérdida, reducción de colores, WebP sin pérdida y niveles de calidad, además de la exportación local de microanimaciones GIF89a y WebM.",
       "sections": [
         [
           "Calidad 100 no significa sin pérdida",
@@ -203,6 +203,10 @@
               }
             },
             {
+              "h": "Microanimaciones y exportación local GIF / WebM",
+              "p": "Previsualiza 5 microanimaciones en bucle (flotar, respirar, balanceo 3D, panorámica y zoom; 2s, 3s o 4s a 15 o 24 fps). GIF89a se codifica localmente en un Web Worker; WebM se ofrece solo cuando el MediaRecorder del navegador lo admite. No es un conversor ni subida general de vídeo."
+            },
+            {
               "note": "AVIF es solo exportación estándar: sin control de calidad ni vista previa de compresión."
             }
           ]
@@ -220,23 +224,23 @@
     {
       "title": "Tu primer proyecto en ScreenHello",
       "seoTitle": "Cómo usar ScreenHello: importar, mejorar y exportar",
-      "description": "Aprende a importar, diseñar, guardar y exportar. Entiende los borradores locales, las copias portátiles y los recursos sin conexión sin depender de una cuenta.",
+      "description": "Aprende a importar imágenes, crear tarjetas de código o texto, aplicar plantillas y perspectiva 3D, guardar proyectos y exportar imágenes o GIF locales.",
       "sections": [
         [
-          "1. Abre un ejemplo o importa una imagen",
-          "Pulsa Abrir editor en esta página y elige el ejemplo en el centro del lienzo. Para usar tu captura, selecciona una imagen local con el selector de archivos. Continúa cuando aparezca en el lienzo central."
+          "1. Abre un ejemplo, importa una imagen o crea una tarjeta",
+          "Pulsa Abrir editor en esta página y elige el ejemplo en el centro del lienzo, o usa los accesos rápidos de tarjeta de código, tarjeta de texto o plantillas. Para usar tu captura, selecciona una imagen local con el selector de archivos."
         ],
         [
-          "2. Ajusta el fondo y el marco",
-          "A la derecha, elige un color, degradado o imagen de fondo y ajusta el espacio, las esquinas y la sombra. A la izquierda, configura el tamaño del lienzo y el marco de navegador. Añade flechas con las herramientas inferiores si las necesitas y comprueba que el texto no quede recortado."
+          "2. Ajusta fondo, marco, perspectiva 3D y marca de agua",
+          "A la derecha, elige un fondo, ajusta espacio, esquinas, sombra y marca de agua de texto o logotipo, y alterna la visibilidad de capas si lo necesitas. A la izquierda, configura tamaño, marco, perspectiva 3D o explora las 18 plantillas."
         ],
         [
-          "3. Comprueba el tamaño y descarga un PNG",
-          "Abre la exportación en la parte superior. Elige PNG, exportación estándar y escala 1×. Comprueba las dimensiones finales en píxeles y descarga la imagen. El zoom del lienzo no cambia la salida; la escala 2× duplica el ancho y el alto."
+          "3. Comprueba el tamaño y descarga imagen o animación",
+          "Abre Exportar arriba, elige PNG, exportación estándar y escala 1×, comprueba las dimensiones finales y descarga. Para bucles animados, abre Archivo → Exportar animación y genera GIF89a o WebM localmente."
         ],
         [
           "4. Guarda un proyecto editable",
-          "Guarda un archivo .screenhello desde el menú de archivos. La imagen descargada es el resultado final; el proyecto conserva el contenido editable. Para continuar más tarde, abre ese archivo de proyecto desde el mismo menú."
+          "Guarda un archivo .screenhello desde el menú de archivos. Las imágenes o GIF descargados son salidas finales; el proyecto conserva visibilidad de capas, tarjetas de código/texto, perspectiva 3D y marcas de agua."
         ],
         [
           "Guarda una copia de proyecto",
@@ -251,15 +255,15 @@
     {
       "title": "Tus imágenes permanecen en tu dispositivo",
       "seoTitle": "Procesamiento local, almacenamiento y privacidad",
-      "description": "Cómo ScreenHello edita y comprime localmente, guarda borradores en el navegador y solicita recursos. Conoce los límites de privacidad y cómo borrar o mover datos.",
+      "description": "Cómo ScreenHello procesa localmente imágenes, tarjetas de código/texto, 3D, logotipos y animaciones GIF/WebM, guarda borradores y gestiona solicitudes.",
       "sections": [
         [
           "¿Qué se procesa localmente?",
-          "Las imágenes importadas, capturas, edición y compresión se procesan en el navegador de tu dispositivo. La aplicación no tiene servidor de subida de imágenes, cuentas en la nube ni sincronización. Procesamiento local no significa que cargar el sitio no genere solicitudes de red."
+          "Las imágenes importadas, capturas, tarjetas de código y texto, perspectiva 3D, marcas de agua con logotipo (<= 64 KiB) y avatares (<= 32 KiB), así como la compresión de imágenes y la codificación GIF89a/WebM se ejecutan en el navegador o Web Worker local. No hay servidor de subida, cuentas en la nube ni sincronización."
         ],
         [
           "¿Qué se guarda o solicita?",
-          "Proyectos, borradores y estilos pueden almacenarse en IndexedDB; idioma y apariencia se guardan localmente. Código, iconos, fondos y codificadores se solicitan según se necesitan. El proveedor de alojamiento puede tratar metadatos habituales como IP e identificador del navegador. Esta versión del código no añade SDK de analítica, píxeles publicitarios ni grabación de sesiones."
+          "Proyectos, borradores y estilos pueden almacenarse en IndexedDB (incluidos los datos locales de avatar o logotipo que añadas); idioma y apariencia se guardan localmente. Código, iconos, fondos y codificadores se solicitan según se necesitan. Esta versión no añade SDK de analítica, píxeles publicitarios ni grabación de sesiones."
         ],
         [
           "¿Cómo borro o traslado mis datos?",

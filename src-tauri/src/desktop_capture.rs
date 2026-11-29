@@ -254,6 +254,38 @@ fn valid_dimensions(width: u32, height: u32) -> bool {
             .is_some_and(|pixels| pixels <= MAX_CAPTURE_PIXELS)
 }
 
+fn validate_scaled_dimensions(
+    width: u32,
+    height: u32,
+    scale_factor: f32,
+    logical_coords: bool,
+) -> Result<(u32, u32), String> {
+    let effective_scale = if logical_coords {
+        f64::from(scale_factor)
+    } else {
+        1.0
+    };
+    crate::capture_geometry::pixel_dimensions(
+        f64::from(width),
+        f64::from(height),
+        effective_scale,
+        MAX_CAPTURE_PIXELS,
+    )
+    .map_err(error_code)
+}
+
+#[cfg(not(all(target_os = "macos", feature = "screen-capture-kit")))]
+fn validate_capture_budget(
+    width: u32,
+    height: u32,
+    scale_factor: f32,
+) -> Result<(u32, u32), String> {
+    // xcap returns physical pixels on Windows (dmPelsWidth/Height), while macOS
+    // (CGDisplayBounds/CGRect) and Linux X11 return logical dimensions that scale
+    // by scale_factor during capture_image / capture_region.
+    validate_scaled_dimensions(width, height, scale_factor, !cfg!(target_os = "windows"))
+}
+
 fn valid_region(region: CaptureRegion, width: u32, height: u32) -> bool {
     valid_dimensions(region.width, region.height)
         && region
@@ -560,17 +592,19 @@ fn capture_target(target: CaptureTarget, region: Option<CaptureRegion>) -> Resul
             let height = monitor
                 .height()
                 .map_err(|_| error_code("desktop-capture-source-unavailable"))?;
+            let scale_factor = monitor
+                .scale_factor()
+                .map_err(|_| error_code("desktop-capture-source-unavailable"))?;
             let image = if let Some(region) = region {
                 if !valid_region(region, width, height) {
                     return Err(error_code("desktop-capture-region-invalid"));
                 }
+                validate_capture_budget(region.width, region.height, scale_factor)?;
                 monitor
                     .capture_region(region.x, region.y, region.width, region.height)
                     .map_err(|_| error_code("desktop-capture-failed"))?
             } else {
-                if !valid_dimensions(width, height) {
-                    return Err(error_code("desktop-capture-too-large"));
-                }
+                validate_capture_budget(width, height, scale_factor)?;
                 monitor
                     .capture_image()
                     .map_err(|_| error_code("desktop-capture-failed"))?
@@ -592,9 +626,11 @@ fn capture_target(target: CaptureTarget, region: Option<CaptureRegion>) -> Resul
             let height = window
                 .height()
                 .map_err(|_| error_code("desktop-capture-source-unavailable"))?;
-            if !valid_dimensions(width, height) {
-                return Err(error_code("desktop-capture-too-large"));
-            }
+            let scale_factor = window
+                .current_monitor()
+                .and_then(|monitor| monitor.scale_factor())
+                .map_err(|_| error_code("desktop-capture-source-unavailable"))?;
+            validate_capture_budget(width, height, scale_factor)?;
             encode_png(
                 window
                     .capture_image()
@@ -617,23 +653,31 @@ fn capture_primary() -> Result<Vec<u8>, String> {
     let height = monitor
         .height()
         .map_err(|_| error_code("desktop-capture-source-unavailable"))?;
-    if !valid_dimensions(width, height) {
-        return Err(error_code("desktop-capture-too-large"));
-    }
     #[cfg(all(target_os = "macos", feature = "screen-capture-kit"))]
-    return encode_png(crate::macos_capture::capture(
-        monitor
-            .id()
-            .map_err(|_| error_code("desktop-capture-source-unavailable"))?,
-        false,
-        None,
-    )?);
+    {
+        if !valid_dimensions(width, height) {
+            return Err(error_code("desktop-capture-too-large"));
+        }
+        return encode_png(crate::macos_capture::capture(
+            monitor
+                .id()
+                .map_err(|_| error_code("desktop-capture-source-unavailable"))?,
+            false,
+            None,
+        )?);
+    }
     #[cfg(not(all(target_os = "macos", feature = "screen-capture-kit")))]
-    encode_png(
-        monitor
-            .capture_image()
-            .map_err(|_| error_code("desktop-capture-failed"))?,
-    )
+    {
+        let scale_factor = monitor
+            .scale_factor()
+            .map_err(|_| error_code("desktop-capture-source-unavailable"))?;
+        validate_capture_budget(width, height, scale_factor)?;
+        encode_png(
+            monitor
+                .capture_image()
+                .map_err(|_| error_code("desktop-capture-failed"))?,
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -730,20 +774,23 @@ pub(crate) async fn desktop_list_capture_sources<R: Runtime>(
     let generation = state.consent_generation.load(Ordering::Acquire);
     let prompt_window = window.clone();
     let confirmed = tauri::async_runtime::spawn_blocking(move || {
+        use crate::native_locale::NativeTextKey;
         prompt_window
             .dialog()
             .message(crate::native_locale::text(
                 prompt_window.app_handle(),
-                "允许本次读取显示器和窗口标题，并截取您选择的一个来源吗？图片仅在本机处理。",
+                NativeTextKey::CaptureConsentMessage,
             ))
             .title(crate::native_locale::text(
                 prompt_window.app_handle(),
-                "ScreenHello — 截图授权",
+                NativeTextKey::CaptureConsentTitle,
             ))
             .parent(&prompt_window)
             .buttons(MessageDialogButtons::OkCancelCustom(
-                crate::native_locale::text(prompt_window.app_handle(), "允许本次").into(),
-                crate::native_locale::text(prompt_window.app_handle(), "取消").into(),
+                crate::native_locale::text(prompt_window.app_handle(), NativeTextKey::AllowOnce)
+                    .into(),
+                crate::native_locale::text(prompt_window.app_handle(), NativeTextKey::Cancel)
+                    .into(),
             ))
             .blocking_show()
     })
@@ -753,8 +800,14 @@ pub(crate) async fn desktop_list_capture_sources<R: Runtime>(
         return Err(error_code("desktop-capture-cancelled"));
     }
     ensure_capture_ready(true)?;
-    let display_label = crate::native_locale::text(window.app_handle(), "显示器");
-    let untitled_label = crate::native_locale::text(window.app_handle(), "未命名窗口");
+    let display_label = crate::native_locale::text(
+        window.app_handle(),
+        crate::native_locale::NativeTextKey::DisplayLabel,
+    );
+    let untitled_label = crate::native_locale::text(
+        window.app_handle(),
+        crate::native_locale::NativeTextKey::UntitledWindow,
+    );
     let drafts =
         tauri::async_runtime::spawn_blocking(move || list_sources(display_label, untitled_label))
             .await
@@ -925,6 +978,34 @@ mod tests {
             u32::MAX,
             1,
         ));
+    }
+
+    #[test]
+    fn scaled_dimensions_enforce_physical_pixel_budget_for_logical_and_physical_backends() {
+        // Logical coordinates (macOS Retina / Linux X11): 4096x2304 @ 2x = 8192x4608 > 8K
+        assert_eq!(
+            validate_scaled_dimensions(4096, 2304, 2.0, true),
+            Err("desktop-capture-too-large".into())
+        );
+        // 2560x1440 @ 2x = 5120x2880 <= 8K
+        assert_eq!(
+            validate_scaled_dimensions(2560, 1440, 2.0, true),
+            Ok((5120, 2880))
+        );
+        // 3000x2000 @ 3x = 9000x6000 > 8K
+        assert_eq!(
+            validate_scaled_dimensions(3000, 2000, 3.0, true),
+            Err("desktop-capture-too-large".into())
+        );
+        // Windows physical coordinates (already scaled): 7680x4320 @ 2x stays 7680x4320
+        assert_eq!(
+            validate_scaled_dimensions(7680, 4320, 2.0, false),
+            Ok((7680, 4320))
+        );
+        assert_eq!(
+            validate_scaled_dimensions(7681, 4320, 2.0, false),
+            Err("desktop-capture-too-large".into())
+        );
     }
 
     #[test]

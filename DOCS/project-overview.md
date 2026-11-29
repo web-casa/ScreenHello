@@ -77,11 +77,16 @@ Phase 19 再把已复核的 Phase 18 档案关联到五个候选、11 个 attest
 - ProjectDocument v2 多图片画布；图层面板复用本地资源显示缩略图、选择摘要和锁定/编组状态，并支持拖放、Alt+方向键及置顶/上移/下移/置底按钮；选择/多选、移动/缩放/旋转、复制/删除、对齐/吸附/等间距及堆叠/扇形布局保持可撤销。
 - 多图项目、最近项目和自动草稿可完整恢复；V1 单图项目按旧几何无损迁移。
 - 每个 runtime 有独立命令编排层；项目文件/自动草稿双状态、三选一替换保护、可撤销的“替换当前图片”、四组菜单、视图显隐、帮助中心和确认式导出均已接入。
-- 首屏使用 Ambient Shelf 布局：中性背景、局部光晕插图与选图/截屏操作行；空态不再铺满当前项目背景，导入后的背景配置不变。保留整区拖放、按平台显示的粘贴快捷键、深浅主题和窄屏换行；独立站另提供示例、本地处理说明与快速入门，示例原图仍只在用户点击后读取。装饰图随核心 PWA 资源缓存，不依赖外部素材服务。
+- 首屏在 Ambient Shelf 的结构上叠加[体验层](./experience-layer.md)：取景框卡槽（四角准星、等宽读数、扫描线）、随指针点亮的点阵与插图视差、按键回显和入场编排；空态不再铺满当前项目背景，导入后的背景配置不变。动效全部受 `prefers-reduced-motion` 约束，触控设备不启用指针光照。保留整区拖放、按平台显示的粘贴快捷键、深浅主题和窄屏换行；独立站另提供示例、本地处理说明与快速入门，示例原图仍只在用户点击后读取。装饰图随核心 PWA 资源缓存，不依赖外部素材服务。
 - 独立站提供 Web-only PWA：可安装 manifest、经激活确认的核心 app-shell 预缓存、同源哈希重资源按需缓存，以及 dirty/busy 更新保护；library 入口不导入或注册 PWA。
 - Tauri 2 桌面入口独立输出到 `dist-desktop`，不注册 PWA；main-window capability 只允许 16 个有界 application command、PNG image resource 与图片剪贴板写入。截图能力只公开有限 backend/status，不公开显示器、会话、路径、PID 或原生窗口 ID；本地状态 command 只公开 schema/status，不公开路径、标记内容、上次版本或错误。Wayland 目前明确拒绝至 Portal 集成，macOS 系统授权只由显式点击触发。原生项目打开/保存、图片导入/导出、显示器/窗口/区域截图、主屏快捷键、托盘和单实例均复用既有命令与编辑器；第二实例参数不进入 WebView。区域 PNG 截图/导入及图片剪贴板已在 Linux aarch64/WebKitGTK 真实窗口验证。
 
-- 应用 UI 已接入实例级英文、简体中文、繁体中文（zh-TW）、德语、韩语、西班牙语和葡萄牙语（pt-PT）与 `locale/messages` API。右上角提供 Light/Dark 和语言菜单，独立站在本机记忆选择；七语词典与 Ant Design 文案同步且离线可用。用户内容与旧存档不改写，Emoji 英文选择器/数据和 OS 系统按钮不纳入自有翻译。桌面 Rust 原生提示/托盘仍是简中/英文，新增五语暂回退英文；新增词典仍待母语校对。
+- 代码美化卡片：通过顶栏“文件 → 新建代码卡片…”、图层面板或组件库右侧快速区打开按需懒加载弹窗（`CodeCardDialog`，零第三方高亮依赖），支持自动识别 + 14 种语言词法高亮、6 套配色主题、macOS/极简/无标题栏、字号/内边距/宽度/缩进/行号配置、行高亮（如 `1, 3-5`）、`+/-` Diff 高亮及 2× HiDPI 本地 Canvas 2D 实时预览；渲染产物作为普通 PNG 图层融入多图画布与全部背景/外框/标注/导出链路，并在 V2 `ProjectDocument` 中附带可选 `codeCard` 元数据以支持二次编辑、撤销/重做及 `.screenhello` 归档往返（不修改首屏欢迎页，不改变旧普通图层快照）。
+- 3D 透视与画布尺寸面板升级（N1）：左栏保留浏览器/设备外框与“更多外框”，新增 8 套可实时预览的 3D 透视预设及自定义角度微调（`option.perspective3d`，支持单图、代码卡片与文本卡片及基础/描边/玻璃/卡片/浏览器/Arc 外框，与设备框双向单步可撤销互斥；导出倍率 >1 时自动升采样至高分辨率透视投影）；画布尺寸弹窗新增实时搜索、视觉比例卡片网格、`1.618:1` 黄金比例、OG、Product Hunt、小红书与 LinkedIn 预设。
+- 内置场景模板库（N2）：按需懒加载 18 套预设场景模板（单图质感、3D 电影感、社媒发布、多图组合），保留用户现有图片与标注，支持竞态取消与单步原子撤销/重做。
+- 文本与社交卡片生成器（N3）：按需懒加载弹窗（`TextCardDialog`），支持社交动态（含本地压缩 `<= 32 KiB` 头像、认证徽标、互动数据）、引文海报、更新日志三种类型与 6 套配色主题；V2 `ProjectDocument` 附带与 `codeCard` 互斥的可选 `textCard` 字段并执行 `480 KiB` 序列化文档预算保护。
+- 微动画预设与本地 GIF / WebM 导出（N4）：按需懒加载弹窗（`MotionExportDialog`），提供 5 套无缝循环微动画预设（悬浮呼吸、轻盈滑入、微幅摆动、缓慢推近、轻扫光泽），按 3 层 z-order（静态背景+底水印 / 动态前景+标注 / 静态顶水印）进行 `<canvas>` 实时预览（兼容 `prefers-reduced-motion` 并提供播放/暂停与单帧步进），通过独立懒加载 Worker 中的 MIT 许可 `gifenc` 纯本地编码 `GIF89a`（最长边 ≤ 1280px，总帧数 ≤ 90，支持随时取消），并在浏览器支持对应 MIME 时提供可选本地 WebM 录制；桌面 Tauri 原生保存对话同步支持 `.gif` 与 `.webm` 七语扩展名与提示。
+- 应用 UI 已接入实例级英文、简体中文、繁体中文（zh-TW）、德语、韩语、西班牙语和葡萄牙语（pt-PT）与 `locale/messages` API。右上角提供 Light/Dark 和语言菜单，独立站在本机记忆选择；七语词典与 Ant Design 文案同步且离线可用。用户内容与旧存档不改写，Emoji 英文选择器/数据和 OS 系统按钮不纳入自有翻译。桌面 Rust 原生提示、文件对话框与托盘菜单已同步完成完整七语化（类型化 `NativeTextKey` 枚举穷举覆盖全部 32 条原生文案）；前端七语词典已完成系统术语与地区用语校对（含台湾繁中用语、西语语域统一及 WCAG 2.5.3 格式修复），正式母语人士人工复核按需补充。
 
 ## 尚未完成或未接入
 
@@ -91,7 +96,7 @@ Phase 19 再把已复核的 Phase 18 档案关联到五个候选、11 个 attest
 - macOS ARM64/Intel、Windows x64/ARM64 和 Linux DEB 仓库签名候选 workflow 已定义但尚未远端运行；当前 GitHub Free organization 不满足私有分支保护、受审批 Environment 与私有 artifact attestation 的 Enterprise Cloud 前提。Environment 审批、组织 secret 范围、Apple 公证或 Authenticode/RFC 3161 时间戳、真实 attestation、安装和权限验收均不能由静态审计替代。
 - 导出压缩 C4 已完成 Web 本地复验；桌面 WASM、截图能力/权限边界、状态标记、构建资产检查、签名信任准备、候选 provenance、最终本地重检、候选外收据重验证、候选绑定人工验收记录、同 SHA 跨候选复核、候选外发布审查档案、11 个 attested payload 的交接清单、私有候选身份/Enterprise Cloud/远端配置预检、GitHub-owned Actions supply-chain、每 job 隔离的 Corepack home、Tauri runtime smoke、六个 direct-download installer、五个 APT sidecar 及 candidate commit 公开源码快照交接已接入候选 Gate，但当前工作树没有六目标远端或实机人工证据，不能标记为已支持。具体边界见 [跨平台桌面 Phase 24](./desktop-cross-platform-phase-24.md)。
 
-- 文本美化、代码美化和 GIF：当前不提供入口，仍不属于可用功能。
+- 视频上传转码：微动画导出的目标场景为“静态美化画布 + 循环微动画 → 本地 GIF / WebM”，不支持导入外部视频进行剪辑或转码。
 - 自动化测试：已接入 Vitest 单元测试、Playwright 当前三引擎 smoke/E2E、移动响应式/axe/PWA、Chromium visual/export golden 和 library consumer smoke；Phase 8.5.5 指定候选已通过浏览器矩阵，但之后的源码修改不能继承旧 SHA 验收。
 - 服务端能力：没有 API、数据库、账户系统或上传服务。
 - 桌面 Phase 9.3 已验证 Windows x64、macOS 14 ARM64、Linux x64 的自动 runtime、DEB/APP/NSIS 构建、包内结构与 SBOM/摘要。真机权限、多显示器/DPI/负坐标、Wayland、远程桌面、无显示器、原生文件对话框视觉、安装升级/卸载、更新、签名与公证仍待后续验证；技术 Gate 通过不代表桌面 MVP 可正式发布。Linux 中文环境需系统 CJK 字库。
@@ -102,23 +107,24 @@ Phase 19 再把已复核的 Phase 18 档案关联到五个候选、11 个 attest
 
 | 类别 | 选型 | 用途 |
 | --- | --- | --- |
-| UI 框架 | React 19.2.8 | 组件与生命周期；Compiler 未启用 |
-| 构建 | Vite 8.2.2、Rolldown、Oxc | 开发服务器、站点/库构建 |
-| 文档站 | Astro 7.3.2、Fumadocs 16.15.9、fumadocs-ui | 公开七语文档站 `/docs/*` 的静态生成、侧边栏与搜索壳 |
-| 状态 | MobX 7.0.3、mobx-react-lite 5.0.3 | 编辑器与美化选项的响应式状态 |
-| 画布 | LeaferJS 2.2.9 及插件 | 图层、选择器、缩放、拖拽、导出 |
-| 组件库 | Ant Design 6.6.2、cssinjs 2.1.2 | 按钮、抽屉、弹层、滑块、消息等 |
-| 样式 | Tailwind CSS 4.3.3、CSS | Vite plugin、布局、主题、局部组件样式 |
-| 图片裁剪 | CropperJS、react-cropper | 裁剪弹窗 |
-| 图标/Emoji | mage-icons-react、自绘 SVG、Emoji Mart | 工具栏与 Emoji 选择器 |
-| 工具 | lodash、nanoid、tinykeys | 防抖、ID、快捷键等 |
+| UI 框架 | React 19.3.1 | 组件与生命周期；Compiler 未启用 |
+| 构建 | Vite 8.4.0、Rolldown、Oxc | 开发服务器、站点/库构建与稳定框架拆包（全部核心 JS chunk `< 500 kB`） |
+| 文档站 | Astro 7.4.13、Fumadocs 16.19.7、fumadocs-ui | 公开七语文档站 `/docs/*` 的静态生成、侧边栏与搜索壳 |
+| 状态 | MobX 7.1.8、mobx-react-lite 5.1.4 | 编辑器与美化选项的响应式状态 |
+| 画布 | LeaferJS 2.3.4 及插件 | 图层、选择器、缩放、拖拽、导出 |
+| 组件库 | Ant Design 6.7.2、cssinjs 2.1.2 | 按钮、抽屉、弹层、滑块、消息等 |
+| 样式 | Tailwind CSS 4.3.5、CSS | Vite plugin、布局、主题、局部组件样式 |
+| 图片裁剪 | 纯 React + Pointer Events + Canvas 2D（`cropGeometry.js`） | 按需懒加载裁剪弹窗（零第三方裁剪依赖，支持比例预设、缩放、键盘微调与撤销/重做） |
+| 图标/Emoji | 零依赖自绘 SVG 图标集（`src/components/icons/glyphs.jsx`）、Emoji Mart | 工具栏与 Emoji 选择器（已移除测试版 `mage-icons-react` 与本地 patch） |
+| 工具 | nanoid、tinykeys、自研 `timing.js` | ID、快捷键、零依赖 `debounce`（含 `.cancel()`/`.flush()`）与 `maxBy`（已移除 `lodash`） |
 | 项目与批量容器 | fflate 0.8.3 | `.screenhello` / `.screenhello-preset` 编解码与批量导出 ZIP |
 | AVIF 编码 | @jsquash/avif 2.1.1 | scalar Worker/WASM 按需本地编码；不启用线程入口 |
 | WebP 回退编码 | @jsquash/webp 1.5.0 | Canvas 不返回 `image/webp` 时按需启用 scalar Worker/WASM；原生支持浏览器不加载 |
-| PWA | vite-plugin-pwa 1.3.0、Workbox 7.4.1 | Web-only manifest、Service Worker、安装/更新生命周期与分层离线缓存 |
-| 类型与质量 | TypeScript 5.9 checkJs、Vitest 4.1.11、Playwright 1.62.1 | 公共类型、单元、当前浏览器、golden 与 tarball consumer |
-| 发布验证 | axe-core 4.13、Selenium WebDriver 4.48 | 当前引擎 WCAG/本地优先检查与精确最低版本证据采集；不进入运行时产物 |
-| 桌面 PoC | Tauri API 2.11.1、CLI 2.11.4、Rust tauri 2.11.5、dialog 2.7.3、clipboard-manager 2.3.3、global-shortcut 2.3.2、single-instance 2.4.4、xcap 0.9.8 | 独立 WebView 壳、token 化原生文件/截图、图片剪贴板、固定系统入口、最小 capability/CSP 与原生 IPC smoke |
+| GIF 编码 | gifenc 1.0.3 (MIT) | 独立懒加载 Worker 中纯本地调色板量化与 `GIF89a` 编码；零外部依赖 |
+| PWA | vite-plugin-pwa 2.0.0、Workbox 7.4.1 | Web-only manifest、Service Worker、安装/更新生命周期与分层离线缓存 |
+| 类型与质量 | TypeScript 6.0.3 checkJs、ESLint 10.16.0 + `eslint-plugin-react-x` 5.30.7、Vitest 5.1.2、Playwright 1.62.1 | 公共类型、代码规范、单元、当前浏览器、golden 与 tarball consumer（Playwright 1.65.1 暂缓：上游 Firefox 159 对 `image/webp`/`image/avif` 的 `blob:` `<a download>` 改开新标签页而非触发 `download` 事件） |
+| 发布验证 | axe-core 4.14、Selenium WebDriver 4.54 | 当前引擎 WCAG/本地优先检查与精确最低版本证据采集；不进入运行时产物 |
+| 桌面 PoC | Tauri API 2.12.5、CLI 2.12.6、Rust tauri 2.12.7、dialog 2.8.4、clipboard-manager 2.5.0、global-shortcut 2.4.1、single-instance 2.5.5、xcap 0.9.11 | 独立 WebView 壳、token 化原生文件/截图、图片剪贴板、固定系统入口、最小 capability/CSP 与原生 IPC smoke（Tauri 2.13.0 暂缓：等 `tauri-plugin-dialog` 适配 `gtk 0.19`） |
 
 ## 目录职责
 

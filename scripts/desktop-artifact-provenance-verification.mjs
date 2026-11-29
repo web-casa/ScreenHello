@@ -811,7 +811,7 @@ const writeReceipt = async (output, value) => {
         });
     } catch (error) {
         if (error?.code === 'EEXIST') {
-            throw new Error('desktop-artifact-provenance-verification-output-already-exists');
+            throw new Error('desktop-artifact-provenance-verification-output-already-exists', { cause: error });
         }
         throw error;
     }

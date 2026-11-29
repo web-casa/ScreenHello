@@ -34,7 +34,7 @@ test('handoff binds exact candidate but creates only pending device worksheets, 
     assert.equal(handoff.manifestSha256, sha256(await readFile(fixture.manifestFile)));
     assert.equal(worksheet.handoffContentSha256, digest(handoff)); assert.equal(worksheet.registration, null);
     assert.match(handoff.handoffToolSha256, /^[a-f0-9]{64}$/);
-    assert.deepEqual(handoff.targets.slice(0, 4).map(target => target.id), ['chrome-111', 'edge-111', 'firefox-128', 'safari-macos-14']);
+    assert.deepEqual(handoff.targets.slice(0, 4).map(target => target.id), ['chrome-111', 'edge-111', 'firefox-128', 'safari-macos-15']);
     for (const target of worksheet.targets) {
         assert.equal(target.model, null); assert.equal(target.ram.bytes, null);
         assert.ok(target.checks.every(check => check.status === 'pending' && check.observations.length === 0));

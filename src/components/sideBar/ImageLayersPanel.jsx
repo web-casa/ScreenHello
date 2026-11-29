@@ -6,16 +6,22 @@ import Icon from '@components/Icon';
 import useStores from '@stores/useStores';
 import { supportImg } from '@utils/utils';
 
-const Action = ({ label, onClick, disabled, disabledReason, children }) => (
-    <Tooltip title={disabled && disabledReason ? `${label}：${disabledReason}` : label} placement="top" arrow={false}>
-        <Button
-            size="small"
-            disabled={disabled}
-            aria-label={disabled && disabledReason ? `${label}：${disabledReason}` : label}
-            onClick={onClick}
-        >{children}</Button>
-    </Tooltip>
-);
+const Action = ({ label, onClick, disabled, disabledReason, children }) => {
+    const visibleText = typeof children === 'string' ? children.trim() : '';
+    const detail = disabled && disabledReason ? `${label}：${disabledReason}` : label;
+    const accessibleName = visibleText && visibleText !== detail ? `${visibleText}：${detail}` : detail;
+    return (
+        <Tooltip title={detail} placement="top" arrow={false}>
+            <Button
+                size="small"
+                autoInsertSpace={false}
+                disabled={disabled}
+                aria-label={accessibleName}
+                onClick={onClick}
+            >{children}</Button>
+        </Tooltip>
+    );
+};
 
 const ORDER_LABELS = Object.freeze({
     top: '移到顶层',
@@ -41,6 +47,8 @@ export default observer(function ImageLayersPanel() {
     const hasLockedSelection = selectedLayers.some((layer) => layer.locked);
     const orderBusy = stores.commands.isBusy;
     const addCommand = stores.commands.get('file.addImages');
+    const createCodeCardCommand = stores.commands.get('file.createCodeCard');
+    const createTextCardCommand = stores.commands.get('file.createTextCard');
     const duplicateCommand = stores.commands.get('edit.duplicateSelection');
     const deleteCommand = stores.commands.get('edit.deleteSelection');
     const groupCommand = stores.commands.get('edit.groupSelection');
@@ -61,6 +69,7 @@ export default observer(function ImageLayersPanel() {
     };
 
     const selectLayer = (event, id) => {
+        if (stores.imageStore.layers.get(id)?.visible === false) return;
         if (event.shiftKey || event.metaKey || event.ctrlKey) {
             const ids = new Set(stores.imageStore.selectedIds);
             if (ids.has(id)) ids.delete(id);
@@ -104,7 +113,7 @@ export default observer(function ImageLayersPanel() {
         }[event.key];
         if (!direction) return;
         event.preventDefault();
-        if (orderBusy || layer.locked || selectedBlockContainsLocked(layer.id)) {
+        if (orderBusy || layer.locked || layer.visible === false || selectedBlockContainsLocked(layer.id)) {
             setOrderAnnouncement(t("{0}：正在处理任务或选中项含锁定图层，无法调整层级", { 0: layer.name }));
             return;
         }
@@ -114,7 +123,7 @@ export default observer(function ImageLayersPanel() {
     };
 
     const handleDragStart = (event, layer) => {
-        if (orderBusy || layer.locked || selectedBlockContainsLocked(layer.id)) {
+        if (orderBusy || layer.locked || layer.visible === false || selectedBlockContainsLocked(layer.id)) {
             event.preventDefault();
             return;
         }
@@ -173,6 +182,18 @@ export default observer(function ImageLayersPanel() {
                         else input.current?.click();
                     }}
                 >{t("添加图片")}</Button>
+                <Action
+                    label={t("新建代码卡片")}
+                    disabled={!createCodeCardCommand.enabled}
+                    disabledReason={createCodeCardCommand.disabledReason}
+                    onClick={() => { void createCodeCardCommand.execute(); }}
+                ><Icon.CodeXml size={14} /></Action>
+                <Action
+                    label={t("新建文本卡片")}
+                    disabled={!createTextCardCommand.enabled}
+                    disabledReason={createTextCardCommand.disabledReason}
+                    onClick={() => { void createTextCardCommand.execute(); }}
+                ><Icon.Type size={14} /></Action>
                 <Action label={t("复制图层")} disabled={!duplicateCommand.enabled} onClick={() => { void duplicateCommand.execute(); }}><Icon.Copy size={14} /></Action>
                 <Action label={t("删除图层")} disabled={!deleteCommand.enabled} onClick={() => { void deleteCommand.execute(); }}><Icon.Trash2 size={14} /></Action>
             </div>
@@ -184,13 +205,14 @@ export default observer(function ImageLayersPanel() {
                 {layers.map((layer) => {
                     const resource = stores.imageStore.resolve(layer);
                     const indicator = dropTarget?.id === layer.id ? `is-drop-${dropTarget.position}` : '';
+                    const isHidden = layer.visible === false;
                     return (
                     <div
                         key={layer.id}
                         role="listitem"
                         draggable={!orderBusy && !layer.locked && !selectedBlockContainsLocked(layer.id)}
                         data-layer-name={layer.name}
-                        className={`shoteasy-layer-row ${selected.has(layer.id) ? 'is-selected' : ''} ${indicator}`.trim()}
+                        className={`shoteasy-layer-row ${selected.has(layer.id) ? 'is-selected' : ''} ${isHidden ? 'is-hidden' : ''} ${indicator}`.trim()}
                         onDragStart={(event) => handleDragStart(event, layer)}
                         onDragOver={(event) => handleDragOver(event, layer.id)}
                         onDrop={(event) => handleDrop(event, layer)}
@@ -198,6 +220,7 @@ export default observer(function ImageLayersPanel() {
                     >
                         <button
                             type="button"
+                            className="shoteasy-layer-select"
                             aria-pressed={selected.has(layer.id)}
                             onClick={(event) => selectLayer(event, layer.id)}
                             onKeyDown={(event) => handleLayerKeyDown(event, layer)}
@@ -208,10 +231,26 @@ export default observer(function ImageLayersPanel() {
                             </span>
                             <span className="shoteasy-layer-copy"><strong>{layer.name}</strong><small>{layer.width} × {layer.height}</small></span>
                             <span className="shoteasy-layer-state">
+                                <small>{layer.codeCard ? t("代码") : (layer.textCard ? t("文本") : '')}</small>
                                 <small>{layer.groupId ? t("组") : ''}</small>
-                                <small aria-label={layer.locked ? t("已锁定") : t("未锁定")}>{layer.locked ? t("锁") : ''}</small>
+                                <small>
+                                    {layer.locked && <span aria-hidden="true">{t("锁")}</span>}
+                                    <span className="sr-only">{layer.locked ? t("已锁定") : t("未锁定")}</span>
+                                </small>
                             </span>
                             <span className="shoteasy-layer-index">{layer.zIndex + 1}</span>
+                        </button>
+                        <button
+                            type="button"
+                            className="shoteasy-layer-visibility"
+                            aria-pressed={isHidden}
+                            aria-label={isHidden ? t("显示图层") : t("隐藏图层")}
+                            title={isHidden ? t("显示图层") : t("隐藏图层")}
+                            disabled={orderBusy}
+                            data-testid={`layer-visibility-${layer.id}`}
+                            onClick={() => stores.imageStore.toggleLayerVisibility(layer.id)}
+                        >
+                            {isHidden ? <Icon.EyeOff size={14} /> : <Icon.Eye size={14} />}
                         </button>
                     </div>
                 );})}

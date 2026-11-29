@@ -245,7 +245,7 @@ const writeNewJsonFile = async (output, value) => {
         await writeFile(output, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o644, flag: 'wx' });
     } catch (error) {
         if (error?.code === 'EEXIST') {
-            throw new Error('desktop-release-payload-manifest-output-already-exists');
+            throw new Error('desktop-release-payload-manifest-output-already-exists', { cause: error });
         }
         throw error;
     }

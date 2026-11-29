@@ -3,6 +3,7 @@ import path from 'node:path';
 import { URL } from 'node:url';
 import { createSiteArtifacts, renderRootSeo } from '../site/site.mjs';
 import { legacyRedirects } from '../docs-site/src/lib/content.mjs';
+import { matchHeaderRules, parseHeadersText } from '../docs-site/src/lib/headers.mjs';
 
 /* 公开站分两部分：
  *   - 编辑器壳（根 `/`）由本插件注入 SEO head 与 noscript 回退；
@@ -21,7 +22,18 @@ export function publicSitePlugin(input) {
     const redirects = new Map(legacyRedirects(base));
     const routes = new Map([['robots.txt', 'robots.txt'], ['sitemap.xml', 'sitemap.xml']]
         .map(([filename, target]) => [`${base}${filename}`, target]));
-    const attach = (server, preview) => server.middlewares.use((request, response, next) => {
+    const attach = (server, preview) => {
+        let previewHeaderRules = null;
+        const loadPreviewHeaders = () => {
+            if (!preview || !config) return [];
+            if (previewHeaderRules) return previewHeaderRules;
+            const headersFile = path.resolve(config.root, config.build.outDir, '_headers');
+            previewHeaderRules = existsSync(headersFile)
+                ? parseHeadersText(readFileSync(headersFile, 'utf8'))
+                : [];
+            return previewHeaderRules;
+        };
+        server.middlewares.use((request, response, next) => {
         if (request.method !== 'GET' && request.method !== 'HEAD') return next();
         // URL host and query never influence generated canonical URLs or output paths.
         let url;
@@ -29,6 +41,12 @@ export function publicSitePlugin(input) {
         const pathname = url.pathname;
         // Local Vite dev/preview servers are never intended for search indexing.
         response.setHeader('X-Robots-Tag', 'noindex, follow');
+        if (preview) {
+            for (const [name, value] of matchHeaderRules(loadPreviewHeaders(), pathname)) {
+                if (name.toLowerCase() === 'x-robots-tag') continue;
+                response.setHeader(name, value);
+            }
+        }
         if (redirects.has(pathname)) {
             response.statusCode = 301;
             response.setHeader('Location', redirects.get(pathname) + url.search);
@@ -61,7 +79,8 @@ export function publicSitePlugin(input) {
         const notFound = path.resolve(config.root, config.build.outDir, '404.html');
         const body = preview && existsSync(notFound) ? readFileSync(notFound) : '';
         response.end(request.method === 'HEAD' ? undefined : body);
-    });
+        });
+    };
     return {
         name: 'screenhello-public-site',
         configResolved(resolved) { config = resolved; },

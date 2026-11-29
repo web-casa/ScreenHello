@@ -8,9 +8,14 @@ const { app: { security: { csp } } } = JSON.parse(readFileSync(new URL('../../sr
 async function withPackagedCsp(page) {
     await page.addInitScript(() => {
         window.__styleViolations = [];
+        window.__cspViolations = [];
         document.addEventListener('securitypolicyviolation', event => {
-            if (event.effectiveDirective.startsWith('style-src')) {
-                window.__styleViolations.push({ directive: event.effectiveDirective, blocked: event.blockedURI });
+            const directive = String(event.effectiveDirective || '');
+            if (directive.startsWith('style-src')) {
+                window.__styleViolations.push({ directive, blocked: event.blockedURI });
+            }
+            if (/^(?:style-src|worker-src|script-src|media-src)/.test(directive)) {
+                window.__cspViolations.push({ directive, blocked: event.blockedURI });
             }
         });
     });
@@ -103,6 +108,38 @@ for (const mode of ['dark', 'light']) {
         await page.getByRole('button', { name: '裁剪图片' }).click();
         await opaqueSurface(page.locator('.shoteasy-cropper-modal .ant-modal-container'));
         await page.getByRole('dialog', { name: '裁剪' }).getByRole('button', { name: /取\s*消/ }).click();
+
+        const openFileMenuItem = async (label) => {
+            await page.getByRole('menubar').getByRole('menuitem', { name: '文件', exact: true }).click();
+            const menu = page.locator('.shoteasy-command-menu--file .ant-dropdown-menu:visible');
+            await opaqueSurface(menu);
+            await menu.getByRole('menuitem', { name: label }).click();
+        };
+
+        await openFileMenuItem('新建代码卡片…');
+        await opaqueSurface(page.locator('.shoteasy-code-card-modal .ant-modal-container'));
+        await expect(page.getByTestId('code-card-preview-canvas')).toBeVisible();
+        await page.locator('.shoteasy-code-card-modal .ant-modal-close').click();
+        await expect(page.locator('.shoteasy-code-card-modal .ant-modal-wrap')).toHaveCount(0);
+
+        await openFileMenuItem('新建文本卡片…');
+        await opaqueSurface(page.locator('.shoteasy-text-card-modal .ant-modal-container'));
+        await expect(page.getByTestId('text-card-preview-canvas')).toBeVisible();
+        await page.locator('.shoteasy-text-card-modal .ant-modal-close').click();
+        await expect(page.locator('.shoteasy-text-card-modal .ant-modal-wrap')).toHaveCount(0);
+
+        await openFileMenuItem('场景模板库…');
+        await opaqueSurface(page.locator('.shoteasy-template-modal .ant-modal-container'));
+        await expect(page.getByTestId('scene-template-grid')).toBeVisible();
+        await page.locator('.shoteasy-template-modal .ant-modal-close').click();
+        await expect(page.locator('.shoteasy-template-modal .ant-modal-wrap')).toHaveCount(0);
+
+        await openFileMenuItem('导出动图 (GIF/WebM)…');
+        await opaqueSurface(page.locator('.shoteasy-motion-modal .ant-modal-container'));
+        await expect(page.getByTestId('motion-preview-canvas')).toBeVisible();
+        await page.getByTestId('motion-close').click();
+        await expect(page.locator('.shoteasy-motion-modal .ant-modal-wrap')).toHaveCount(0);
+
         await page.getByRole('button', { name: '导出图片' }).click();
         await opaqueSurface(page.locator('.shoteasy-export-overlay .ant-drawer-section'));
         await expect(page.getByTestId('export-cancel')).toBeInViewport();
@@ -113,5 +150,6 @@ for (const mode of ['dark', 'light']) {
         await expect(page.getByTestId('export-download')).toBeInViewport();
         await page.getByTestId('export-cancel').click();
         expect(await page.evaluate(() => window.__styleViolations)).toEqual([]);
+        expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
     });
 }

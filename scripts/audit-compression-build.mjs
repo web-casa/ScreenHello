@@ -22,5 +22,16 @@ for (const directory of ['dist/assets/', 'lib/assets/']) {
 }
 const sw = await readFile(new URL('dist/sw.js', root), 'utf8');
 assert.ok(!/url:"[^"]*(?:oxipng|pngEncoder)[^"]*"/.test(sw), 'PNG codecs must not be precached');
-assert.ok(sw.includes('exportSettings-') && sw.includes('exportAsync-'), 'offline shell must include shared static imports');
+const html = await readFile(new URL('dist/index.html', root), 'utf8');
+const shellScripts = [...html.matchAll(/(?:src|href)="\/?(assets\/[^"]+\.js)"/g)].map((match) => match[1]);
+assert.ok(shellScripts.length > 0, 'offline shell must reference entry JavaScript assets');
+for (const asset of shellScripts) {
+    assert.ok(sw.includes(`url:"${asset}"`), `offline shell must precache static import ${asset}`);
+}
+const distAssets = await readdir(new URL('dist/assets/', root));
+for (const prefix of ['exportSettings-', 'exportAsync-']) {
+    for (const file of distAssets.filter((entry) => entry.startsWith(prefix) && entry.endsWith('.js'))) {
+        assert.ok(sw.includes(`url:"assets/${file}"`), `offline shell must precache shared static import ${file}`);
+    }
+}
 console.log(JSON.stringify({ stage: 'compression-build', pinnedSource: UPNG_SOURCE_SHA256, scalarOnly: true, lazyCodecs: true, reports }, null, 2));

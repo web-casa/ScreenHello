@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { createPngFixture } from '../fixtures/createPngFixture.js';
 import { readMobileAnnotation } from '../release/mobileAnnotation.mjs';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
@@ -59,6 +60,33 @@ test('packaged stylesheet ships the Radix theme the library renders', async ({ p
     if (report.buttonRadius) expect(report.buttonRadius).not.toBe('0px');
     expect(report.wrapperDisplay).toBe('contents');
     expect(report.topbarHeight).toBeLessThan(100);
+});
+
+test('packaged stylesheet isolates host :root tokens and bare elements from Preflight/Radix leakage', async ({ page }) => {
+    await page.goto('/?workspace=true');
+    await expect(page.locator('#consumer-a .shoteasy-app')).toBeVisible();
+
+    const host = await page.evaluate(() => {
+        const rootStyle = getComputedStyle(document.documentElement);
+        const h1 = document.querySelector('#host-isolation-probe h1');
+        const button = document.querySelector('#host-isolation-probe button');
+        const img = document.querySelector('#host-isolation-probe img');
+        return {
+            indigo9: rootStyle.getPropertyValue('--indigo-9').trim(),
+            h1MarginTop: getComputedStyle(h1).marginTop,
+            h1FontSize: getComputedStyle(h1).fontSize,
+            buttonBg: getComputedStyle(button).backgroundColor,
+            imgDisplay: getComputedStyle(img).display,
+        };
+    });
+
+    // Vite production minify may canonicalize `rgb(1, 2, 3)` to `#010203`,
+    // whereas Radix's leaked `--indigo-9` would be `#3e63dd`.
+    expect(['rgb(1, 2, 3)', '#010203']).toContain(host.indigo9);
+    expect(host.h1MarginTop).toBe('24px');
+    expect(host.h1FontSize).toBe('30px');
+    expect(host.buttonBg).toBe('rgb(10, 20, 30)');
+    expect(host.imgDisplay).toBe('inline');
 });
 
 test('packaged artwork upload and drop target only their owning editor', async ({ page }) => {
@@ -284,6 +312,32 @@ test('packaged library supports seven languages without changing sibling locale'
         await page.getByRole('menuitemradio', { name: label, exact: true }).click();
         await expect(page.locator('#consumer-a .shoteasy-app')).toHaveAttribute('lang', locale);
         await expect(page.locator('#consumer-b .shoteasy-app')).toHaveAttribute('lang', 'zh-CN');
+    }
+});
+
+test('packaged library DownloadBar export trigger satisfies WCAG 2.5.3 across non-Chinese locales', async ({ page }) => {
+    await page.goto('/?locales=mixed');
+    const first = page.locator('#consumer-a');
+    await expect(first.locator('.shoteasy-app')).toHaveAttribute('lang', 'en-US');
+    const trigger = first.locator('.shoteasy-top-action--export');
+    await expect(trigger).toBeVisible();
+    for (const [locale, label] of [
+        ['en-US', null],
+        ['de-DE', 'Deutsch'],
+        ['ko-KR', '한국어'],
+        ['es-ES', 'Español'],
+        ['pt-PT', 'Português'],
+    ]) {
+        if (label) {
+            await first.locator('.shoteasy-language-trigger').click();
+            await page.getByRole('menuitemradio', { name: label, exact: true }).click();
+            await expect(first.locator('.shoteasy-app')).toHaveAttribute('lang', locale);
+        }
+        const results = await new AxeBuilder({ page })
+            .include('#consumer-a .shoteasy-top-action--export')
+            .withRules(['label-content-name-mismatch'])
+            .analyze();
+        expect(results.violations, `${locale} DownloadBar label-content-name-mismatch`).toEqual([]);
     }
 });
 
@@ -593,3 +647,115 @@ test('saved Devices.css projects preserve their frame and block incomplete libra
     expect(roundTrip.document.option.frame).toBe(manifest.document.option.frame);
     expect(deviceRequests).toEqual([]);
 });
+
+test('packaged library creates and re-edits code cards isolated to the owning editor in default mode', async ({ page }) => {
+    await page.goto('/');
+    const first = page.locator('#consumer-a');
+    const second = page.locator('#consumer-b');
+
+    // In default workspace=false mode, create code card from RightInspector on #consumer-a.
+    await first.getByRole('button', { name: '新建代码卡片' }).click();
+    const dialog = page.getByRole('dialog', { name: '新建代码卡片' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByTestId('code-card-title').fill('consumer-card.ts');
+    await dialog.getByRole('button', { name: /生成卡片/ }).click();
+    await expect(dialog).toBeHidden();
+
+    // Only #consumer-a receives the code card; #consumer-b remains on its empty welcome state.
+    await expect(first.locator('.shoteasy-editor-canvas')).toBeVisible();
+    await expect(first.getByRole('button', { name: '编辑代码卡片' })).toBeVisible();
+    await expect(second.locator('.shoteasy-editor-canvas')).toHaveCount(0);
+
+    // Re-editing opens with the saved title in #consumer-a.
+    await first.getByRole('button', { name: '编辑代码卡片' }).click();
+    const editDialog = page.getByRole('dialog', { name: '编辑代码卡片' });
+    await expect(editDialog).toBeVisible();
+    await expect(editDialog.getByTestId('code-card-title')).toHaveValue('consumer-card.ts');
+    await editDialog.getByRole('button', { name: /取\s*消/ }).click();
+    await expect(editDialog).toBeHidden();
+});
+
+test('packaged library isolates text cards, 3D perspective, scene templates, and layer visibility across sibling editors', async ({ page }) => {
+    await page.goto('/');
+    const first = page.locator('#consumer-a');
+    const second = page.locator('#consumer-b');
+
+    // Launch text card directly from Init welcome quick-create shortcut on #consumer-a.
+    await first.getByTestId('init-create-text-card').click();
+    const dialog = page.getByRole('dialog', { name: '新建文本卡片' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByTestId('text-card-author').fill('Consumer A');
+    await dialog.getByRole('button', { name: /生成卡片/ }).click();
+    await expect(dialog).toBeHidden();
+
+    await expect(first.locator('.shoteasy-editor-canvas')).toBeVisible();
+    await expect(first.getByRole('button', { name: '编辑文本卡片' })).toBeVisible();
+    await expect(second.locator('.shoteasy-editor-canvas')).toHaveCount(0);
+
+    // Apply 3D perspective preset and a scene template on #consumer-a only.
+    await first.locator('[data-perspective-preset="tilt-right"]').click();
+    await expect(first.locator('[data-perspective-preset="tilt-right"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(second.locator('[data-perspective-preset="tilt-right"]')).toHaveAttribute('aria-checked', 'false');
+
+    await first.locator('.shoteasy-template-trigger').click();
+    const templateModal = page.getByRole('dialog', { name: '场景模板库' });
+    await expect(templateModal).toBeVisible();
+    await templateModal.locator('[data-template-id="tilt-left-hero"]').click();
+    await expect(templateModal).toBeHidden();
+    await expect(first.locator('[data-perspective-preset="tilt-left"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(second.locator('[data-perspective-preset="tilt-left"]')).toHaveAttribute('aria-checked', 'false');
+    await expect(second.locator('.shoteasy-editor-canvas')).toHaveCount(0);
+
+    // Toggle layer visibility on #consumer-a without affecting #consumer-b.
+    const eyeBtn = first.locator('.shoteasy-layer-visibility').first();
+    await eyeBtn.click();
+    await expect(eyeBtn).toHaveAttribute('aria-pressed', 'true');
+    await eyeBtn.click();
+    await expect(eyeBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(second.locator('.shoteasy-layer-visibility')).toHaveCount(0);
+});
+
+test('packaged library isolates image logo watermark and local GIF motion export in workspace mode', async ({ page }) => {
+    await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
+    await page.goto('/?workspace=true');
+    const first = page.locator('#consumer-a');
+    const second = page.locator('#consumer-b');
+
+    await first.locator('.shoteasy-upload-card input[type=file]').setInputFiles({
+        name: 'motion-source.png',
+        mimeType: 'image/png',
+        buffer: createPngFixture(96, 64),
+    });
+    await expect(first.locator('.shoteasy-editor-canvas canvas').first()).toBeVisible();
+    await expect(second.locator('.shoteasy-editor-canvas')).toHaveCount(0);
+
+    // Enable image logo watermark on #consumer-a only.
+    await first.getByRole('button', { name: /水印\s*·\s*HDR/ }).click();
+    await first.getByTestId('watermark-enable-switch').click();
+    await first.getByText('图片 Logo', { exact: true }).click();
+    await first.getByTestId('watermark-image-input').setInputFiles({
+        name: 'logo.png',
+        mimeType: 'image/png',
+        buffer: createPngFixture(16, 16),
+    });
+    await expect(first.locator('.shoteasy-watermark-logo-preview')).toBeVisible();
+
+    // Export a valid local GIF89a from #consumer-a via File menu.
+    await first.getByRole('menuitem', { name: '文件', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^导出动图/ }).click();
+    const motionDialog = page.getByRole('dialog', { name: '微动画与动图导出' });
+    await expect(motionDialog).toBeVisible();
+    await expect(motionDialog.getByTestId('motion-preview-canvas')).toBeVisible();
+    await motionDialog.getByText('2s', { exact: true }).click();
+    await motionDialog.getByText('15 fps', { exact: true }).click();
+
+    const downloadPromise = page.waitForEvent('download');
+    await motionDialog.getByTestId('motion-export-confirm').click();
+    const bytes = await readDownload(await downloadPromise);
+    expect(String.fromCharCode(...bytes.slice(0, 6))).toBe('GIF89a');
+    expect(bytes.at(-1)).toBe(0x3b);
+    await expect(motionDialog).toBeHidden();
+    await expect(second.locator('.shoteasy-editor-canvas')).toHaveCount(0);
+});
+
+

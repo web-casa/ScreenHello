@@ -1,18 +1,18 @@
 ---
 title: "Deine Bilder bleiben auf deinem Gerät"
 seoTitle: "Lokale Bildverarbeitung, Projekte und Datenschutz"
-description: "So verarbeitet ScreenHello Bilder lokal, speichert Browserentwürfe und lädt Ressourcen. Erfahre mehr über Datengrenzen, Sicherungen und das Löschen lokaler Daten."
-reviewed: "2026-09-13"
+description: "So verarbeitet ScreenHello Bilder, Code-/Textkarten, 3D-Ansichten, Logo-Wasserzeichen und GIF-/WebM-Animationen lokal im Browser ohne Upload."
+reviewed: "2026-11-26"
 ---
 
 ## Was wird lokal verarbeitet?
 
-Importierte Bilder, Bildschirmaufnahmen, Bearbeitung und Komprimierung werden im Browser auf deinem Gerät verarbeitet. Die Anwendung hat kein Backend für Bilduploads, kein Cloud-Konto und keine Cloud-Synchronisierung. Lokal bedeutet nicht, dass beim Laden der Website keine Netzwerkverbindungen entstehen.
+Importierte Bilder, Bildschirmaufnahmen, Code- und Textkarten, 3D-Perspektiven, eigene Logo-Wasserzeichen (&lt;= 64 KiB) und Avatare (&lt;= 32 KiB) sowie Bildkomprimierung und GIF89a-/WebM-Kodierung werden vollständig im Browser oder lokalen Web Worker verarbeitet. Es gibt kein Upload-Backend, kein Cloud-Konto und keine Synchronisierung. Lokal bedeutet nicht, dass beim Laden der Website keine Netzwerkverbindungen entstehen.
 
 
 ## Speicherung und Netzwerk
 
-Projekte, Entwürfe und Vorlagen können in IndexedDB liegen; Sprach- und Darstellungsoptionen werden lokal gespeichert. Code, Symbole, Hintergründe und Encoder werden nach Bedarf angefordert. Der Hostinganbieter kann übliche Zugriffsdaten wie IP-Adresse und Browserkennung verarbeiten. Diese Quellcodeversion ergänzt weder Analyse-SDK noch Werbepixel oder Sitzungsaufzeichnung.
+Projekte, Entwürfe und Vorlagen können in IndexedDB liegen (einschließlich selbst hinzugefügter lokaler Avatar- oder Logo-Daten); Sprach- und Darstellungsoptionen werden lokal gespeichert. Code, Symbole, Hintergründe und Encoder werden nach Bedarf angefordert. Der Hostinganbieter kann übliche Zugriffsdaten wie IP-Adresse und Browserkennung verarbeiten. Diese Quellcodeversion ergänzt weder Analyse-SDK noch Werbepixel oder Sitzungsaufzeichnung.
 
 
 ## Daten löschen oder übertragen
@@ -22,4 +22,4 @@ Verwalte Entwürfe, Vorlagen und letzte Projekte in der lokalen Bibliothek oder 
 
 ## Mehr erfahren
 
-[ScreenHello-Anleitung: Import, Gestaltung und Export](../guide/) · [PNG-, JPG- und WebP-Komprimierung und Export](../compression/)
+[ScreenHello-Anleitung: Import, Gestaltung und Export](../guide/) · [PNG-, JPG- und WebP-Komprimierung und GIF-Export](../compression/)

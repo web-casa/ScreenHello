@@ -28,6 +28,8 @@ export default function useKeyboardShortcuts(runtime) {
             '$mod+Minus': invoke('view.zoomOut'),
             '$mod+Equal': invoke('view.zoomIn'),
             '$mod+Digit0': invoke('view.fitCanvas'),
+        }, {
+            ignore: (event) => Boolean(event.isComposing) || isEditableTarget(event.target),
         });
         return unsubscribe;
     }, [runtime]);

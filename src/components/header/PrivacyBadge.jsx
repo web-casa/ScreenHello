@@ -15,7 +15,7 @@ import { cn } from '@utils/utils';
  */
 const PrivacyDetails = observer(function PrivacyDetails() {
     const t = useI18n();
-    const { privacy } = useStores();
+    const { privacy, platform } = useStores();
     return (
         <div className="shoteasy-privacy-details">
             <dl>
@@ -32,6 +32,7 @@ const PrivacyDetails = observer(function PrivacyDetails() {
                 <p role="alert">{t('最近一次公网请求：{0}', { 0: privacy.lastRemote })}</p>
             )}
             <p>{t('图片、项目、草稿与预设都在本机处理，这里仅显示运行时统计到的公网出口流量。')}</p>
+            {platform?.kind === 'desktop' && <p>{t('此计数仅覆盖编辑页面监测到的网络活动，不包含原生进程、操作系统或 WebView 运行时的全部流量。')}</p>}
         </div>
     );
 });
@@ -39,13 +40,14 @@ const PrivacyDetails = observer(function PrivacyDetails() {
 /** 帮助中心等处的行内版本：同一份计数，文字更完整。 */
 export const PrivacyCounter = observer(function PrivacyCounter() {
     const t = useI18n();
-    const { privacy } = useStores();
+    const { privacy, platform } = useStores();
     return (
         <span className="shoteasy-privacy-counter">
             {t('本次会话已向公网发送 {0}、公网请求 {1} 次（运行时统计）。', {
                 0: privacy.formattedUploadedBytes,
                 1: privacy.remoteRequests,
             })}
+            {platform?.kind === 'desktop' && <> {t('此计数仅覆盖编辑页面监测到的网络活动，不包含原生进程、操作系统或 WebView 运行时的全部流量。')}</>}
         </span>
     );
 });

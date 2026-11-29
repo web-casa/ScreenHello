@@ -24,6 +24,8 @@ struct ExitSession {
     subscriber: Option<Subscriber>,
     pending: Option<(String, Option<String>)>,
     sequence: u64,
+    sub_epoch: Option<String>,
+    sub_last_sequence: u64,
 }
 
 #[derive(Default)]
@@ -38,7 +40,9 @@ impl DesktopExitState {
         owner: &str,
         token: String,
         channel: Channel<ExitRequest>,
-    ) -> Result<(), String> {
+        epoch: Option<&str>,
+        sequence: Option<u64>,
+    ) -> Result<bool, String> {
         if owner != "main" || !crate::native_files::valid_token(&token) {
             return Err("desktop-exit-owner-invalid".into());
         }
@@ -46,9 +50,23 @@ impl DesktopExitState {
             .session
             .lock()
             .map_err(|_| "desktop-exit-state-unavailable")?;
+        if let (Some(epoch), Some(sequence)) = (epoch, sequence) {
+            if !crate::native_files::valid_token(epoch) || sequence == 0 {
+                return Err("desktop-exit-owner-invalid".into());
+            }
+            if session.sub_epoch.as_deref() == Some(epoch) {
+                if sequence <= session.sub_last_sequence {
+                    return Ok(false);
+                }
+                session.sub_last_sequence = sequence;
+            } else {
+                session.sub_epoch = Some(epoch.to_owned());
+                session.sub_last_sequence = sequence;
+            }
+        }
         session.pending = None;
         session.subscriber = Some(Subscriber { token, channel });
-        Ok(())
+        Ok(true)
     }
 
     fn unsubscribe(&self, owner: &str, token: &str) -> Result<(), String> {
@@ -156,12 +174,12 @@ pub(crate) fn request_exit<R: Runtime>(app: &AppHandle<R>) {
         .dialog()
         .message(crate::native_locale::text(
             app,
-            "编辑器尚未就绪，退出可能丢失未保存内容。仍要退出吗？",
+            crate::native_locale::NativeTextKey::ExitNotReadyMessage,
         ))
         .title("ScreenHello")
         .buttons(MessageDialogButtons::OkCancelCustom(
-            crate::native_locale::text(app, "退出").into(),
-            crate::native_locale::text(app, "取消").into(),
+            crate::native_locale::text(app, crate::native_locale::NativeTextKey::Quit).into(),
+            crate::native_locale::text(app, crate::native_locale::NativeTextKey::Cancel).into(),
         ));
     if let Some(window) = app.get_webview_window("main") {
         dialog = dialog.parent(&window);
@@ -184,8 +202,16 @@ pub(crate) fn desktop_subscribe_exit_requests(
     state: State<'_, DesktopExitState>,
     subscription_token: String,
     on_event: Channel<ExitRequest>,
-) -> Result<(), String> {
-    state.subscribe(window.label(), subscription_token, on_event)
+    epoch: Option<String>,
+    sequence: Option<u64>,
+) -> Result<bool, String> {
+    state.subscribe(
+        window.label(),
+        subscription_token,
+        on_event,
+        epoch.as_deref(),
+        sequence,
+    )
 }
 
 #[tauri::command]
@@ -221,18 +247,20 @@ pub(crate) fn desktop_resolve_exit_request(
 mod tests {
     use super::*;
     const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef";
+    const EPOCH_A: &str = "111111111111111111111111111111111111111111111111";
+    const EPOCH_B: &str = "222222222222222222222222222222222222222222222222";
 
     #[test]
     fn approval_requires_a_native_request_current_subscription_and_main_owner() {
         let state = DesktopExitState::default();
         assert!(state
-            .subscribe("other", TOKEN.into(), Channel::new(|_| Ok(())))
+            .subscribe("other", TOKEN.into(), Channel::new(|_| Ok(())), None, None)
             .is_err());
         assert!(state
-            .subscribe("main", "bad".into(), Channel::new(|_| Ok(())))
+            .subscribe("main", "bad".into(), Channel::new(|_| Ok(())), None, None)
             .is_err());
         state
-            .subscribe("main", TOKEN.into(), Channel::new(|_| Ok(())))
+            .subscribe("main", TOKEN.into(), Channel::new(|_| Ok(())), None, None)
             .unwrap();
         assert!(state.resolve("main", Some(TOKEN), "1", true).is_err());
         let (request, _) = state.begin().unwrap();
@@ -258,7 +286,13 @@ mod tests {
     fn cancellation_replacement_and_cleanup_invalidate_old_requests() {
         let state = DesktopExitState::default();
         state
-            .subscribe("main", TOKEN.into(), Channel::new(|_| Ok(())))
+            .subscribe(
+                "main",
+                TOKEN.into(),
+                Channel::new(|_| Ok(())),
+                Some(EPOCH_A),
+                Some(1),
+            )
             .unwrap();
         let (first, _) = state.begin().unwrap();
         state
@@ -267,9 +301,25 @@ mod tests {
         assert!(!state.take_approval());
         let (old, _) = state.begin().unwrap();
         let replacement = "a".repeat(48);
-        state
-            .subscribe("main", replacement.clone(), Channel::new(|_| Ok(())))
-            .unwrap();
+        assert!(state
+            .subscribe(
+                "main",
+                replacement.clone(),
+                Channel::new(|_| Ok(())),
+                Some(EPOCH_A),
+                Some(2),
+            )
+            .unwrap());
+        // Stale delayed subscribe in the same epoch must not replace the active subscriber
+        assert!(!state
+            .subscribe(
+                "main",
+                TOKEN.into(),
+                Channel::new(|_| Ok(())),
+                Some(EPOCH_A),
+                Some(1),
+            )
+            .unwrap());
         let (current, _) = state.begin().unwrap();
         state.unsubscribe("main", TOKEN).unwrap();
         assert!(state
@@ -280,13 +330,24 @@ mod tests {
             .resolve("main", Some(&replacement), &current.request_id, true)
             .is_err());
         assert!(!state.take_approval());
+
+        // Reload starts a new epoch and accepts sequence = 1
+        assert!(state
+            .subscribe(
+                "main",
+                TOKEN.into(),
+                Channel::new(|_| Ok(())),
+                Some(EPOCH_B),
+                Some(1),
+            )
+            .unwrap());
     }
 
     #[test]
     fn native_fallback_cannot_be_approved_by_frontend_or_replayed() {
         let state = DesktopExitState::default();
         state
-            .subscribe("main", TOKEN.into(), Channel::new(|_| Ok(())))
+            .subscribe("main", TOKEN.into(), Channel::new(|_| Ok(())), None, None)
             .unwrap();
         let (request, _) = state.begin().unwrap();
         assert!(state.use_native_fallback(&request.request_id));

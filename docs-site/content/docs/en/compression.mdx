@@ -1,8 +1,8 @@
 ---
-title: "Image compression you can preview"
+title: "Image compression and local motion export"
 seoTitle: "PNG, JPG and WebP compression and export guide"
-description: "Compare PNG lossless optimisation and lossy palette reduction, WebP lossless and quality-controlled exports in ScreenHello. See actual output size before downloading."
-reviewed: "2026-09-13"
+description: "Compare PNG lossless optimisation and lossy palette reduction, WebP lossless and quality-controlled exports, plus local GIF89a and WebM micro-animation export limits in ScreenHello."
+reviewed: "2026-11-26"
 ---
 
 ## Lossless is not the same as quality 100
@@ -26,6 +26,10 @@ These numbers are enforced by the editor before a download starts.
 | Lossy quality presets | JPG / WebP: 90 / 80 / 60 |
 | Export scale | 1x, 2x or 3x |
 | Compression timeout | 30 seconds |
+
+### Micro-animations and local GIF / WebM export
+
+Preview 5 seamless looped micro-animations (Float, Breathing, 3D Sway, Pan and Zoom; 2s, 3s or 4s at 15 or 24 fps). GIF89a is encoded locally inside a Web Worker; WebM is offered only when your browser’s MediaRecorder supports WebM. Motion export renders the current canvas locally and is not a general video upload or transcoding service.
 
 > AVIF is standard export only: no quality control and no compression preview.
 

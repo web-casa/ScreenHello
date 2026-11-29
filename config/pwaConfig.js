@@ -10,6 +10,7 @@ const CORE_JAVASCRIPT_PREFIXES = [
     'PurePanel',
     'backgroundConfig',
     'browser',
+    'codeCardSchema',
     'exportService',
     'exportAsync',
     'exportSettings',
@@ -17,12 +18,22 @@ const CORE_JAVASCRIPT_PREFIXES = [
     'i18n-catalogs',
     'jsx-runtime',
     'mobx',
+    'perspectiveSchema',
+    'rolldown-runtime',
     'stylePreset',
+    'textCardSchema',
     'useI18n',
     'useStores',
     'utils',
+    'vendor-antd',
+    'vendor-leafer',
+    'vendor-radix',
+    'vendor-rc',
+    'vendor-react',
+    'watermarkSchema',
     'workbox-window.prod.es5',
 ];
+const CORE_CSS_PREFIXES = ['index', 'vendor-radix'];
 const CORE_IMAGE_PREFIXES = ['favicon', 'logo'];
 const PWA_ICON_PATTERN = /^pwa-maskable-(?:192x192|512x512)\.png$/;
 export const WEB_ICON_FILES = Object.freeze([
@@ -58,7 +69,7 @@ export const isCorePrecacheEntry = ({ url, size = 0 } = {}) => {
     if (!match) return false;
     const [, basename, extension] = match;
     if (extension === 'js') return hasPrefix(basename, CORE_JAVASCRIPT_PREFIXES);
-    if (extension === 'css') return basename === 'index';
+    if (extension === 'css') return hasPrefix(basename, CORE_CSS_PREFIXES);
     if (extension === 'svg') return true;
     if (extension === 'png') return hasPrefix(basename, CORE_IMAGE_PREFIXES);
     // Full preset backgrounds load on selection, even when individually small.

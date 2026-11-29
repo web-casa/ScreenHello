@@ -15,6 +15,7 @@ export const e2eTestGroups = [
             'compression-batch.spec.js',
             'compression-ui.spec.js',
             'compression.spec.js',
+            'cropper.spec.js',
             'devicescss-devices.spec.js',
             'i18n.spec.js',
         ],
@@ -22,6 +23,12 @@ export const e2eTestGroups = [
     {
         id: 'runtime',
         files: [
+            'code-card.spec.js',
+            'text-card.spec.js',
+            'motion-gif.spec.js',
+            'watermark-visibility.spec.js',
+            'perspective-size.spec.js',
+            'scene-templates.spec.js',
             'phase85-baseline.spec.js',
             'phase852-menu.spec.js',
             'phase853-discovery.spec.js',

@@ -1,18 +1,18 @@
 ---
 title: "Tus imágenes permanecen en tu dispositivo"
 seoTitle: "Procesamiento local, almacenamiento y privacidad"
-description: "Cómo ScreenHello edita y comprime localmente, guarda borradores en el navegador y solicita recursos. Conoce los límites de privacidad y cómo borrar o mover datos."
-reviewed: "2026-09-13"
+description: "Cómo ScreenHello procesa localmente imágenes, tarjetas de código/texto, 3D, logotipos y animaciones GIF/WebM, guarda borradores y gestiona solicitudes."
+reviewed: "2026-11-26"
 ---
 
 ## ¿Qué se procesa localmente?
 
-Las imágenes importadas, capturas, edición y compresión se procesan en el navegador de tu dispositivo. La aplicación no tiene servidor de subida de imágenes, cuentas en la nube ni sincronización. Procesamiento local no significa que cargar el sitio no genere solicitudes de red.
+Las imágenes importadas, capturas, tarjetas de código y texto, perspectiva 3D, marcas de agua con logotipo (&lt;= 64 KiB) y avatares (&lt;= 32 KiB), así como la compresión de imágenes y la codificación GIF89a/WebM se ejecutan en el navegador o Web Worker local. No hay servidor de subida, cuentas en la nube ni sincronización.
 
 
 ## ¿Qué se guarda o solicita?
 
-Proyectos, borradores y estilos pueden almacenarse en IndexedDB; idioma y apariencia se guardan localmente. Código, iconos, fondos y codificadores se solicitan según se necesitan. El proveedor de alojamiento puede tratar metadatos habituales como IP e identificador del navegador. Esta versión del código no añade SDK de analítica, píxeles publicitarios ni grabación de sesiones.
+Proyectos, borradores y estilos pueden almacenarse en IndexedDB (incluidos los datos locales de avatar o logotipo que añadas); idioma y apariencia se guardan localmente. Código, iconos, fondos y codificadores se solicitan según se necesitan. Esta versión no añade SDK de analítica, píxeles publicitarios ni grabación de sesiones.
 
 
 ## ¿Cómo borro o traslado mis datos?
@@ -22,4 +22,4 @@ Gestiona borradores, estilos y proyectos recientes en la biblioteca local o borr
 
 ## Sigue explorando
 
-[Cómo usar ScreenHello: importar, mejorar y exportar](../guide/) · [Guía de compresión y exportación PNG, JPG y WebP](../compression/)
+[Cómo usar ScreenHello: importar, mejorar y exportar](../guide/) · [Guía de compresión PNG, JPG, WebP y exportación GIF](../compression/)

@@ -2,19 +2,21 @@
 
 更新：2026-09-17。用户新增两个商店的 ARM64、AMD64（工具链名称 x64 / x86_64）交付要求。
 
+最新政策、代码风险与 Skills 调研见 [2026-09-17 商店就绪评估](./desktop-store-readiness-research-2026-09-17.md)。
+
 ## 当前交付边界
 
 | 渠道 | 架构 / 文件 | 当前实现 | 尚缺的证据 |
 | --- | --- | --- | --- |
 | GitHub 测试直装 | macOS ARM64/x64 DMG、Windows ARM64/x64 NSIS、Linux ARM64/x64 DEB | 候选 `e66d2c0` 六目标原生 Gate 和浏览器 CI 通过；macOS ARM64 另有签名、公证 DMG | 真实安装/GUI/升级验收 |
-| Mac App Store | 优先 universal PKG，同时包含 ARM64 与 x86_64；支持单架构诊断构建 | `mac-app-store` feature、独立沙箱权限、profile/架构/签名检查与 `productbuild` 打包入口 | 真实应用身份、MAS 证书/profile、macOS 原生打包、沙箱功能验收、上传和审核 |
+| Mac App Store | 优先 universal PKG，同时包含 ARM64 与 x86_64；支持单架构诊断构建 | `mac-app-store` feature、独立沙箱权限、profile/架构/签名检查与 `productbuild` 打包入口；公开仓库已生成并上传 1.0.4（运行 `35381654983` / `35383159242`）与 1.0.5（运行 `35388074997` / `35389193113`），均被 App Store Connect 接受 | 真实安装、双架构 GUI、沙箱功能验收、processing 结果、审核和发布 |
 | Microsoft Store | ARM64 与 x64 两个 MSIX，同一应用身份 | 独立身份/版本校验、随包固定 WebView2、MakeAppx 打包/解包与内容核对入口；两架构 credential-free preflight 已在原生 runner 通过（运行 `35415184303`） | Partner Center 注册与身份、两架构 Runtime pin、原生打包、侧载/升级/WACK、上传和审核 |
 
-**本轮商店打包脚本尚未成功生成 macOS / Windows 商店包；不能把源码检查或 Linux 上 Rust feature 测试称为商店包已生成。** 已新增仅手动触发的 MAS universal 候选工作流 `.github/workflows/macos-mas-universal-candidate.yml`，它生成并上传 GitHub Actions 测试产物，但不会上传 App Store Connect。直装矩阵中的 `storeChannels: deferred` 只描述该矩阵不向商店发布；本文件定义独立商店开发渠道。
+**Windows MSIX 商店包尚未成功生成；不能把源码检查或 Linux 上 Rust feature 测试称为商店包已生成。** macOS MAS 侧已在公开仓库 Actions 生成签名 universal PKG，并由 App Store Connect 接受 1.0.4 与 1.0.5 两个版本，证据见[交接记录](./mas-build-handoff-2026-09-19.md)；上传成功只证明 Apple 接收了该构建，processing、审核、安装与 GUI 仍未执行。MAS 打包工作流 `.github/workflows/macos-mas-universal-candidate.yml` 生成并上传 GitHub Actions 测试产物，本身不会上传 App Store Connect；上传由独立的 `.github/workflows/macos-mas-app-store-upload.yml` 手动完成。直装矩阵中的 `storeChannels: deferred` 只描述该矩阵不向商店发布；本文件定义独立商店开发渠道。
 
 ## 共用前提
 
-使用项目固定 Node 24.18.0、pnpm 10.12.1、Rust 1.96.0，先执行 `pnpm install --frozen-lockfile --strict-peer-dependencies`。命令必须通过 pnpm 运行，以复用当前安装的 Tauri CLI。
+使用项目固定 Node 24.22.3、pnpm 10.12.1、Rust 1.96.0，先执行 `pnpm install --frozen-lockfile --strict-peer-dependencies`。命令必须通过 pnpm 运行，以复用当前安装的 Tauri CLI。
 
 新入口是 `scripts/package-desktop-store.mjs`，配置/边界校验在 `scripts/desktop-store-config.mjs`。它要求原生系统和实际身份，不提供其他产品的默认身份，也不调用商店上传 API。每次使用新的输出目录；已存在目录会拒绝覆盖。
 
@@ -42,13 +44,15 @@ pnpm desktop:store:package --channel mas --arch universal --output artifacts/sto
 
 `--arch arm64` / `--arch x64` 只生成相应架构，可用于诊断；提交首选 universal，仍需分别在 Apple Silicon 与 Intel 上测试。
 
-GitHub Actions 手动运行 `macOS MAS Universal Candidate` 时，确认项选择 `package-mas-universal-candidate`，首次上传的 build number 可用 `1`。工作流从仓库 Variables 读取 bundle/certificate identity，从 Secrets 读取两张空密码 P12、Team ID 和 profile；它使用临时钥匙串，结束时清理证书、profile 和钥匙串。PKG 产物只代表签名与结构检查通过，安装、双架构 GUI、App Store processing 和审核仍分别记录为未执行。
+GitHub Actions 手动运行 `macOS MAS Universal Candidate` 时，确认项选择 `package-mas-universal-candidate`，首次上传的 build number 可用 `1`。工作流从仓库 Variables 读取 bundle/certificate identity，从 Secrets 读取两张 P12 identity、Team ID 和 profile；它使用临时钥匙串，结束时清理证书、profile 和钥匙串。两张 P12 必须各自包含证书及匹配私钥；当前材料导出时未设密码，工作流以 `-P ''` 导入，不需要密码 Secret。候选运行 `35331499660` attempt 2 已用该方式完成导入、签名、打包和上传，证明空密码 P12 可用；attempt 1 的 `Unknown format in import` 来自当时上传的文件不是有效 PKCS#12 identity。PKG 产物只代表签名与结构检查通过，安装、双架构 GUI、App Store processing 和审核仍分别记录为未执行。
+
+`.github/workflows/macos-mas-app-store-upload.yml` 是独立的上传入口，只有手动 dispatch 且确认项选择 `upload-mas-candidate-to-app-store-connect` 才会执行；该文件另有一条仅用于让 Actions 注册该手动入口的 `push` 触发，job 条件同时要求 `workflow_dispatch` 事件，所以推送本身不会上传任何包。它不重新构建：从 `source_run_id` 下载候选 artifact，核对 `expected_sha256`、`dirty=false`、各验收项仍为 `not-run`、`releaseReady=false` 后才用 `xcrun altool --validate-app` 与 `--upload-app` 上传同一份 PKG，`product-errors` 一律视为失败。凭据使用 `APPLE_ID` 与 `APPLE_APP_SPECIFIC_PASSWORD`，只注入这两个 altool 步骤，多团队账号可用 `asc_provider` 指定 provider；证据发布前先脱敏再扫描，命中凭据即拒绝。`storeProcessing`、`storeReview` 与发布仍记录为 `not-run`。
 
 当前权限声明 App Sandbox、用户选择文件读写、匹配的 application/team identifier，以及 WebKit 初始化需要的 `network.client`；没有网络服务端、全盘访问或临时沙箱例外。[Tauri 上游白屏问题及维护者说明](https://github.com/tauri-apps/tauri-docs/issues/3171) 记录了仅加载打包内容也可能需要该客户端权限。这是沙箱能力声明，不是实际传输统计；应用网络行为仍需结合 CSP 与运行记录验收。Store 编译开关关闭使用共享 `/tmp` socket 的单实例插件，系统状态如实返回 `singleInstance: unavailable`。直装版继续启用原有插件。MAS feature 禁止与 runner-only test driver 同时启用。
 
 打包入口检查 profile 过期/Team/app identity/开发权限/设备绑定，验证 app 的架构、代码签名、实际 entitlements、Bundle ID/build number 与嵌入 profile，再用 Installer identity 生成 PKG 并检查签名。它清除直装公证环境变量；MAS 不走 Developer ID notarization。
 
-Tauri 会按源文件权限把 provisioning profile 原样嵌入 app，`productbuild` 也保留该权限放进 PKG。导入步骤在 `umask 077` 下解码 profile（这是保护私钥文件所必需的），因此打包入口改为把 profile 复制成权限 `0644` 的暂存副本再嵌入，并断言包内 `embedded.provisionprofile` 为 `0644`。否则 App Store Connect 校验会以 HTTP 409 `STATE_ERROR.VALIDATION_ERROR` 拒绝整包，理由是“installer package includes files that are only readable by the root user”。
+Tauri 会按源文件权限把 provisioning profile 原样嵌入 app，`productbuild` 也保留该权限放进 PKG。导入步骤必须在 `umask 077` 下解码 profile（保护私钥文件），因此打包入口改为把 profile 复制成权限 `0644` 的暂存副本再嵌入，并断言包内 `embedded.provisionprofile` 为 `0644`。否则 App Store Connect 校验会以 HTTP 409 `STATE_ERROR.VALIDATION_ERROR` 拒绝整包，理由是“installer package includes files that are only readable by the root user”；上传运行 `35381321481` 即因此在校验步骤失败（上传步骤被跳过，未向 Apple 提交）。
 
 必须继续处理并在真实沙箱中验证：
 
@@ -89,7 +93,7 @@ pnpm desktop:store:package --channel msix --arch arm64 --output artifacts/stores
 
 不继承 NSIS 下载 bootstrapper 的逻辑。脚本检查 Runtime PE 架构和微软 Authenticode 签名，将固定 Runtime 临时放入忽略目录 `src-tauri/store-webview2/<arch>`，编译相同相对路径并复制到包内；完成或失败后清理本次临时目录。Runtime 的固定值放在 `config/webview2-runtime.json`，随代码评审而不是藏在仓库变量里：CI 先校验压缩包 SHA-256，打包脚本再独立要求解包出的 `msedgewebview2.exe` 带有效微软签名，两者任一不通过都不产出包。
 
-**当前状态（2026-09-19）**：两架构 MSIX 均已生成并通过独立核验（运行 `35430306346`，commit `158560f`）。
+**当前状态（2026-09-19）**：两架构 MSIX 均已生成并通过独立核验（运行 `35430306346`，commit `158560f`）。Partner Center 身份已配置为 `53660AlanM.ScreenHello` / `CN=84AC3716-04E0-4D67-8951-0D3E51674CA0` / `AlanM.`，WebView2 运行时固定为 `153.0.4234.48`。
 
 | 架构 | runner | MSIX | 字节 | SHA-256 |
 | --- | --- | --- | --- | --- |
@@ -130,4 +134,12 @@ MakeAppx `pack` 保留默认校验，不使用 `/nv`；随后 `unpack` 核对 ma
 - [MakeAppx 支持的命令](https://learn.microsoft.com/en-us/windows/win32/appxpkg/make-appx-package--makeappx-exe-)
 - [WebView2 分发](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)
 
-第七阶段接入公开仓库的 MAS universal 签名候选工作流、空密码 P12 临时钥匙串、失败清理、全 Mach-O 双架构检查及 GitHub artifact 证据；详见[开发记录](./desktop-store-phase-7-2026-09-18.md)。商店上传与实机验收仍独立待办。
+保存授权实现更新见[第三阶段](./desktop-store-phase-3-2026-09-17.md)：MAS feature 在每次原子写入前明确选择并核对输出文件夹，取消不写入；仍待真实 macOS 沙箱验证。
+
+截图迁移验证入口见[第四阶段](./desktop-store-phase-4-2026-09-17.md)：`pnpm desktop:probe:sck` 默认只编译双架构，生产仍使用原后端；探针的 macOS 14.0 目标不改变产品最低版本。
+
+[第五阶段原生证据](./desktop-store-phase-5-2026-09-17.md)：ScreenCaptureKit 探针已通过 macOS ARM64/Intel 双主机编译和未授权启动保护，未执行真实截图或切换生产后端。
+
+[第六阶段](./desktop-store-phase-6-2026-09-17.md)将 MAS 渠道设为 macOS 14+，通过 `mac-app-store` 启用 ScreenCaptureKit；普通直装配置不变。MAS 打包入口固定 deployment target 并检查最终 Info.plist，真实截图/签名沙箱验收仍待完成。
+
+[第七阶段](./desktop-store-phase-7-2026-09-18.md)接入公开仓库的 MAS universal 签名候选工作流、空密码 P12 的临时钥匙串、失败清理、全 Mach-O 双架构检查及 GitHub artifact 证据；[交接记录](./mas-build-handoff-2026-09-19.md)记录了候选运行 `35331499660` 实际生成的签名 universal PKG 与核验结果。商店上传与实机验收仍独立待办。

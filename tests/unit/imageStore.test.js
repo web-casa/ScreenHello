@@ -284,4 +284,27 @@ describe('ImageStore', () => {
         expect(root.imageStore.moveSelectedTo(root.imageStore.list[0].id, 'below')).toBe(false);
         expect(root.history.manager.count).toBe(1);
     });
+
+    it('invalidates and aborts superseded initial image loads on new load, clearImg, and dispose', () => {
+        const root = runtime();
+        const first = root.editor.beginInitialImageLoad();
+        expect(first.isCurrent()).toBe(true);
+        expect(first.signal.aborted).toBe(false);
+
+        const second = root.editor.beginInitialImageLoad();
+        expect(first.isCurrent()).toBe(false);
+        expect(first.signal.aborted).toBe(true);
+        expect(second.isCurrent()).toBe(true);
+        expect(second.signal.aborted).toBe(false);
+
+        root.editor.clearImg();
+        expect(second.isCurrent()).toBe(false);
+        expect(second.signal.aborted).toBe(true);
+
+        const third = root.editor.beginInitialImageLoad();
+        expect(third.isCurrent()).toBe(true);
+        root.dispose();
+        expect(third.isCurrent()).toBe(false);
+        expect(third.signal.aborted).toBe(true);
+    });
 });
