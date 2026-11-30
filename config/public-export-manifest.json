@@ -208,6 +208,7 @@
       "tests/unit/compressionSpike.test.js",
       "tests/unit/continuousAvifEvidence.test.js",
       "tests/unit/cropGeometry.test.js",
+      "tests/unit/crossPlatformGuards.test.js",
       "tests/unit/dangerOperationUndo.test.js",
       "tests/unit/desktopArtifactInspection.test.js",
       "tests/unit/desktopArtifactProvenance.test.js",

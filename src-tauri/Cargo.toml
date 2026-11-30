@@ -1,6 +1,6 @@
 [package]
 name = "screenhello-desktop"
-version = "1.1.1"
+version = "1.1.2"
 description = "ScreenHello Tauri desktop proof of concept"
 authors = ["ScreenHello contributors"]
 edition = "2021"

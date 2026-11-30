@@ -9,6 +9,7 @@
     "allow-desktop-open-help",
     "allow-desktop-state-status",
     "allow-desktop-set-locale",
+    "allow-desktop-set-theme",
     "allow-desktop-pick-files",
     "allow-desktop-read-file",
     "allow-desktop-choose-save-file",

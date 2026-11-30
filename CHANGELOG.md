@@ -8,6 +8,12 @@ ScreenHello 的重要用户可见变化记录在这里。版本采用何种 SemV
 
 ### Added
 
+- 跨平台桌面质量与商店认证增强（`1.1.2` / MSIX `1.1.2.0`）：
+  - Linux 无 DRI3/DRM 渲染节点环境自动禁用 WebKitGTK DMABUF 与合成器兜底，修复无硬件加速 X11 会话首屏黑屏；
+  - Windows / macOS 原生窗口标题栏随应用深浅主题实时同步（新增受限 `desktop_set_theme` IPC）；
+  - 启动时按显示器工作区（扣除任务栏/Dock/面板）自动夹紧初始窗口尺寸，避免 `1280×800` / 150% DPI 小屏底部被遮挡；
+  - Windows 可执行文件嵌入标准 `PerMonitorV2` DPI 感知与 `longPathAware` Win32 清单，消除 WACK `DPIAwarenessValidation` 告警；
+  - 统一拦截打开模态框/抽屉期间的画布粘贴与全局快捷键穿透（含 `Ctrl+V`、`Delete/Backspace`、`Ctrl+Z/S/O/C`），并移除欢迎页大按钮原生 `title` 防止 WebKitGTK 卸载后残留提示气泡。
 - 本地隐私脱敏遮罩与快捷隐私预设：新增独立脱敏工具（纯色 / 45° 保密斜纹 / 磨砂遮罩）、8 套快捷隐私与聚光预设，支持与模糊、马赛克无损互转及完整 7 语言本地化。
 - Microsoft Store 双架构 MSIX 候选管线（目标 `1.1.1.0`，`x64` + `arm64`）：回流固定 WebView2 Runtime 校验、MakeAppx 打包解包核验与 PowerShell 5.1 签名验证修复。
 - 零依赖本地 SVG 图标体系：移除 `mage-icons-react` beta 依赖与 React 19 override 补丁，减小组件库产物体积。

@@ -135,7 +135,7 @@ export default observer(function Init() {
                     <div className="shoteasy-init-art-slot">
                         <button ref={frameRef} type="button" className="shoteasy-init-art-button"
                             aria-label={t("点击或拖拽图片到这里")} aria-describedby={hintId}
-                            title={t("点击或拖拽图片到这里")} onClick={openImagePicker}>
+                            onClick={openImagePicker}>
                             <span className="shoteasy-vf" aria-hidden="true">
                                 <i data-corner="tl" /><i data-corner="tr" /><i data-corner="bl" /><i data-corner="br" />
                             </span>
