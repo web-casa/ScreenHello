@@ -1,10 +1,12 @@
 import useI18n from '../i18n/useI18n';
 import { useEffect, useState } from 'react';
+import { observer } from 'mobx-react-lite';
 import {
     readDesktopEnvironment,
     readDesktopStateStatus,
     readDesktopSystemStatus,
     setDesktopLocale,
+    setDesktopTheme,
 } from './desktopBridge';
 import useStores from '../stores/useStores';
 
@@ -18,10 +20,11 @@ const STATE_STATUS_LABELS = Object.freeze({
     unavailable: '本地状态标记迁移检查不可用',
 });
 
-export default function DesktopRuntimeStatus() {
+export default observer(function DesktopRuntimeStatus() {
     const t = useI18n();
-    const { i18n } = useStores();
+    const { i18n, editor } = useStores();
     const locale = i18n.locale;
+    const theme = editor.theme;
     const [localeError, setLocaleError] = useState(false);
     useEffect(() => {
         let active = true;
@@ -32,6 +35,9 @@ export default function DesktopRuntimeStatus() {
         });
         return () => { active = false; };
     }, [locale]);
+    useEffect(() => {
+        setDesktopTheme(theme).catch(() => {});
+    }, [theme]);
     const [result, setResult] = useState(INITIAL_STATUS);
     const [stateResult, setStateResult] = useState(INITIAL_STATUS);
     const [systemResult, setSystemResult] = useState(INITIAL_STATUS);
@@ -97,4 +103,4 @@ export default function DesktopRuntimeStatus() {
             {localeError && <span role="alert">{t('原生界面语言未能同步，请重试')}</span>}
         </span>
     );
-}
+});

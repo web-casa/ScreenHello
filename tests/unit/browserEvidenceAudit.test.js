@@ -14,18 +14,18 @@ const createEvidence = (target) => ({
     schemaVersion: 2,
     target: target.id,
     testedAt: '2026-09-04T00:00:00.000Z',
-    source: target.requiresTrustedSafari ? 'GitHub hosted macos-14 Safari' : target.dockerImage,
+    source: target.requiresTrustedSafari ? 'GitHub hosted macos-15 Safari' : target.dockerImage,
     releaseCandidate: candidate,
     executionEnvironment: target.requiresTrustedSafari ? 'github-hosted-macos' : 'native-amd64',
-    runner: target.requiresTrustedSafari ? 'macos-14' : 'ubuntu-24.04',
+    runner: target.requiresTrustedSafari ? 'macos-15' : 'ubuntu-24.04',
     observed: {
         browserName: target.acceptedBrowserNames[0],
         browserVersion: target.requiresTrustedSafari ? '26.5' : `${target.version.major}.0.0`,
-        platformName: target.requiresTrustedSafari ? 'macOS 14' : 'Linux',
+        platformName: target.requiresTrustedSafari ? 'macOS 15' : 'Linux',
     },
     status: 'passed',
     trustedSafari: target.requiresTrustedSafari || undefined,
-    safariEnvironment: target.requiresTrustedSafari ? 'GitHub hosted macOS 14' : undefined,
+    safariEnvironment: target.requiresTrustedSafari ? 'GitHub hosted macOS 15' : undefined,
     checks: {
         coreEditUndoRedo: true,
         imageExports: [

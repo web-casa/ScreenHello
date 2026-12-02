@@ -8,6 +8,15 @@ ScreenHello 的重要用户可见变化记录在这里。版本采用何种 SemV
 
 ### Added
 
+- 跨平台桌面质量与商店认证增强（`1.1.2` / MSIX `1.1.2.0`）：
+  - Linux 无 DRI3/DRM 渲染节点环境自动禁用 WebKitGTK DMABUF 与合成器兜底，修复无硬件加速 X11 会话首屏黑屏；
+  - Windows / macOS 原生窗口标题栏随应用深浅主题实时同步（新增受限 `desktop_set_theme` IPC）；
+  - 启动时按显示器工作区（扣除任务栏/Dock/面板）自动夹紧初始窗口尺寸，避免 `1280×800` / 150% DPI 小屏底部被遮挡；
+  - Windows 可执行文件嵌入标准 `PerMonitorV2` DPI 感知与 `longPathAware` Win32 清单，消除 WACK `DPIAwarenessValidation` 告警；
+  - 统一拦截打开模态框/抽屉期间的画布粘贴与全局快捷键穿透（含 `Ctrl+V`、`Delete/Backspace`、`Ctrl+Z/S/O/C`），并移除欢迎页大按钮原生 `title` 防止 WebKitGTK 卸载后残留提示气泡。
+- 本地隐私脱敏遮罩与快捷隐私预设：新增独立脱敏工具（纯色 / 45° 保密斜纹 / 磨砂遮罩）、8 套快捷隐私与聚光预设，支持与模糊、马赛克无损互转及完整 7 语言本地化。
+- Microsoft Store 双架构 MSIX 候选管线（目标 `1.1.1.0`，`x64` + `arm64`）：回流固定 WebView2 Runtime 校验、MakeAppx 打包解包核验与 PowerShell 5.1 签名验证修复。
+- 零依赖本地 SVG 图标体系：移除 `mage-icons-react` beta 依赖与 React 19 override 补丁，减小组件库产物体积。
 - 代码美化卡片 v2：内置离线语法高亮（14 种语言 + 自动检测、6 套主题、终端/浏览器窗口样式）、行范围高亮（如 `2, 4-6`）与 `+/-` Diff 差异行高亮，支持重编辑并随 `.screenhello` 归档与撤销栈无损还原。
 - 3D 透视引擎与升级尺寸面板：左侧新增 8 套实时缩略图 3D 透视预设及自定义 X/Y/Z 旋转与透视距离，自动与位图设备外框互斥；尺寸面板新增 `1.618:1` 黄金比例及 OG `1200×630`、Product Hunt、小红书、LinkedIn 等社媒尺寸，支持 3D 静态导出与撤销。
 - 18 套内置场景模板库：按需懒加载，覆盖 3D 电影感、产品发布、代码展示、社交卡片与移动展示，保留用户原图、单步原子应用且一步撤销。

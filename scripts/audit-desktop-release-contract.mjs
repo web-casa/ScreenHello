@@ -137,7 +137,7 @@ const candidateTargetIds = Object.freeze([
     'windows-x64',
     'windows-arm64',
 ]);
-const prCandidateTargetIds = Object.freeze(['linux-x64', 'macos-arm64', 'windows-x64']);
+const prCandidateTargetIds = Object.freeze(['linux-x64', 'macos-x64', 'macos-arm64', 'windows-x64']);
 const requiredRuntimeChecks = Object.freeze([
     'webviewBoot',
     'environmentIpc',

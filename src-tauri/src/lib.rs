@@ -7,10 +7,13 @@ mod desktop_exit;
 mod desktop_help;
 mod desktop_state;
 mod desktop_system;
+mod desktop_window;
 #[cfg(all(target_os = "macos", feature = "screen-capture-kit"))]
 mod macos_capture;
 mod native_files;
 mod native_locale;
+
+pub use desktop_window::configure_linux_webview_env;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,6 +69,7 @@ pub fn run() {
 
     builder
         .manage(native_locale::NativeLocaleState::default())
+        .manage(desktop_window::DesktopThemeState::default())
         .manage(native_files::NativeFileState::default())
         .manage(desktop_capture::CaptureSourceState::default())
         .manage(desktop_state::DesktopState::default())
@@ -87,6 +91,9 @@ pub fn run() {
         .setup(|app| {
             app.state::<desktop_state::DesktopState>().initialize(app);
             desktop_system::setup_system_integrations(app);
+            if let Some(main_window) = app.get_webview_window("main") {
+                desktop_window::fit_main_window_to_work_area(&main_window);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -94,6 +101,7 @@ pub fn run() {
             desktop_help::desktop_open_help,
             desktop_state::desktop_state_status,
             native_locale::desktop_set_locale,
+            desktop_window::desktop_set_theme,
             native_files::desktop_pick_files,
             native_files::desktop_read_file,
             native_files::desktop_choose_save_file,

@@ -25,33 +25,66 @@ fn main() {
             "desktop-test-driver requires the explicit runner-only build entry"
         );
     }
-    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
-        tauri_build::AppManifest::new().commands(&[
-            "desktop_environment",
-            "desktop_open_help",
-            "desktop_state_status",
-            "desktop_set_locale",
-            "desktop_pick_files",
-            "desktop_read_file",
-            "desktop_choose_save_file",
-            "desktop_write_file",
-            "desktop_write_begin",
-            "desktop_write_chunk",
-            "desktop_write_finish",
-            "desktop_write_abort",
-            "desktop_release_file",
-            "desktop_capture_capability",
-            "desktop_list_capture_sources",
-            "desktop_capture_source",
-            "desktop_capture_primary",
-            "desktop_release_capture_sources",
-            "desktop_system_status",
-            "desktop_subscribe_system_events",
-            "desktop_unsubscribe_system_events",
-            "desktop_subscribe_exit_requests",
-            "desktop_unsubscribe_exit_requests",
-            "desktop_resolve_exit_request",
-        ]),
-    ))
+    const WINDOWS_APP_MANIFEST: &str = r#"<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity
+        type="win32"
+        name="Microsoft.Windows.Common-Controls"
+        version="6.0.0.0"
+        processorArchitecture="*"
+        publicKeyToken="6595b64144ccf1df"
+        language="*"
+      />
+    </dependentAssembly>
+  </dependency>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
+      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    </windowsSettings>
+  </application>
+</assembly>"#;
+
+    let windows = tauri_build::WindowsAttributes::new().app_manifest(WINDOWS_APP_MANIFEST);
+    tauri_build::try_build(
+        tauri_build::Attributes::new()
+            .windows_attributes(windows)
+            .app_manifest(tauri_build::AppManifest::new().commands(&[
+                "desktop_environment",
+                "desktop_open_help",
+                "desktop_state_status",
+                "desktop_set_locale",
+                "desktop_set_theme",
+                "desktop_pick_files",
+                "desktop_read_file",
+                "desktop_choose_save_file",
+                "desktop_write_file",
+                "desktop_write_begin",
+                "desktop_write_chunk",
+                "desktop_write_finish",
+                "desktop_write_abort",
+                "desktop_release_file",
+                "desktop_capture_capability",
+                "desktop_list_capture_sources",
+                "desktop_capture_source",
+                "desktop_capture_primary",
+                "desktop_release_capture_sources",
+                "desktop_system_status",
+                "desktop_subscribe_system_events",
+                "desktop_unsubscribe_system_events",
+                "desktop_subscribe_exit_requests",
+                "desktop_unsubscribe_exit_requests",
+                "desktop_resolve_exit_request",
+            ])),
+    )
     .expect("failed to build ScreenHello desktop configuration");
 }

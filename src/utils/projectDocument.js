@@ -3,6 +3,7 @@ import { normalizeCodeCard } from '@utils/codeCardSchema';
 import { isPerspectiveBlockedFrame, normalizePerspective } from '@utils/perspectiveSchema';
 import { normalizeTextCard } from '@utils/textCardSchema';
 import { normalizeWatermark } from '@utils/watermarkSchema';
+import { normalizeEffect } from '@utils/shape/regionEffect';
 
 const BACKGROUND_MODES = ['cover', 'fit', 'stretch'];
 const BACKGROUND_ALIGNS = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
@@ -78,6 +79,7 @@ export const SHAPE_TYPES = [
     'text',
     'blur',
     'mosaic',
+    'redact',
     'spotlight'
 ];
 
@@ -225,6 +227,11 @@ export function normalizeShape(raw) {
     // points 仅对 Slash/MoveDownLeft/Pencil 有意义，统一保持为数组
     if (shape.points != null && !Array.isArray(shape.points)) {
         shape.points = [];
+    }
+
+    // 区域效果（模糊/马赛克/脱敏遮罩/聚光）统一有界规范化，兼容历史文档
+    if (['blur', 'mosaic', 'redact', 'spotlight'].includes(shape.type)) {
+        shape.effect = normalizeEffect(shape.type, shape.effect);
     }
 
     // 没有合法 id 无法被 Map 索引，直接丢弃

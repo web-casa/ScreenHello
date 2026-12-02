@@ -2,7 +2,7 @@
 
 ## 状态
 
-> 后续状态：本页中关于旧阶段或旧 schema 的表述只说明当时边界。当前契约为 [Phase 24](./desktop-cross-platform-phase-24.md) 的 schema v24：它保留既有 fail-closed 预检，并将 immutable candidate commit 的公开源码快照绑定到 direct-download/APT 交接，仍不改变本页历史结论或 `releaseReady=false`。
+> 后续状态：本页中关于旧阶段或旧 schema 的表述只说明当时边界。当前契约为 [Phase 24](./desktop-cross-platform-phase-24.md) 的 schema v24：它保留既有 fail-closed 预检，并将 immutable candidate commit 的公开源码快照绑定到 direct-download/APT 交接，仍不改变本页历史结论或 `releaseReady=false`。此外，`candidateGate.prTargetIds` 现已将 `macos-x64` 纳入 PR 自动门禁（共四目标：`linux-x64`、`macos-x64`、`macos-arm64`、`windows-x64`），并在公开仓库新增对称的 `.github/workflows/macos-x64-dmg.yml` 测试打包入口（均仍待远端运行与实机验收）。
 
 本页记录跨平台桌面计划的 Phase 1。它建立版本、目标和验收边界；不代表新增架构已经构建、签名、安装或公开发布。
 

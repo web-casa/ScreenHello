@@ -32,6 +32,7 @@
     "signing": "unsigned-test-only",
     "prTargetIds": [
       "linux-x64",
+      "macos-x64",
       "macos-arm64",
       "windows-x64"
     ],

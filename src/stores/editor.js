@@ -2,6 +2,7 @@ import { makeAutoObservable, toJS, action, runInAction } from 'mobx';
 import { maxBy } from '@utils/timing';
 import '@leafer-in/export';
 import { createDocument, validateDocument, normalizeShape } from '@utils/projectDocument';
+import { convertPrivacyEffect, normalizeEffect, shapeNeedsBaseSnapshot } from '@utils/shape/regionEffect';
 
 export class Editor {
     invalid = false;
@@ -39,9 +40,9 @@ export class Editor {
         return this.root.imageStore.activeImage;
     }
 
-    /** 当前是否存在依赖底图快照的标注（放大镜、模糊、马赛克；聚光不依赖快照）。 */
+    /** 当前是否存在依赖底图快照的标注（放大镜、模糊、马赛克、磨砂脱敏；聚光与纯色/斜纹脱敏不依赖快照）。 */
     _hasSnapshotConsumer() {
-        return this.shapesList.some((s) => s.type === 'Magnifier' || s.type === 'blur' || s.type === 'mosaic');
+        return this.shapesList.some((s) => shapeNeedsBaseSnapshot(s));
     }
 
     get shapesList() {
@@ -59,12 +60,12 @@ export class Editor {
     }
 
     /**
-     * 当前单选且为区域效果（模糊/马赛克/聚光）的 shape（供右侧「区域效果」属性面板渲染）。
+     * 当前单选且为区域效果（模糊/马赛克/脱敏遮罩/聚光）的 shape（供右侧「区域效果」属性面板渲染）。
      */
     get selectedEffectShape() {
         if (!this.selectedId) return null;
         const shape = this.shapes.get(this.selectedId);
-        return shape && (shape.type === 'blur' || shape.type === 'mosaic' || shape.type === 'spotlight') ? shape : null;
+        return shape && (shape.type === 'blur' || shape.type === 'mosaic' || shape.type === 'redact' || shape.type === 'spotlight') ? shape : null;
     }
 
     get cursor() {
@@ -368,14 +369,29 @@ export class Editor {
     }
 
     /**
-     * 合并更新当前选中区域效果的 effect 参数（模糊强度/马赛克块大小/聚光遮罩颜色与透明度/圆角）。
+     * 合并更新当前选中区域效果的 effect 参数（模糊强度/马赛克块大小/脱敏遮罩样式与颜色/聚光遮罩颜色与透明度/圆角）。
      * 不入历史，由调用方在交互结束（onChangeComplete）时统一 commit。
      */
     setEffectStyle(patch) {
         const shape = this.selectedEffectShape;
         if (!shape) return;
-        const effect = { ...(shape.effect || {}), ...patch };
-        this.updateShape({ ...shape, effect });
+        const effect = normalizeEffect(shape.type, { ...(shape.effect || {}), ...patch });
+        const nextShape = { ...shape, effect };
+        this.updateShape(nextShape);
+        if (shapeNeedsBaseSnapshot(nextShape)) this.createSnap('init');
+    }
+
+    /**
+     * 将当前单选的隐私打码标注（blur / mosaic / redact）无损切换为另一打码类型并可选套用预设参数。
+     * 保留几何位置、尺寸与圆角；调用方按需提交历史。
+     */
+    convertEffectType(targetType, effectOverride = null) {
+        const shape = this.selectedEffectShape;
+        const converted = convertPrivacyEffect(shape, targetType, effectOverride);
+        if (!converted) return false;
+        this.updateShape(converted);
+        if (shapeNeedsBaseSnapshot(converted)) this.createSnap('init');
+        return true;
     }
 
     setClearFun(value) {

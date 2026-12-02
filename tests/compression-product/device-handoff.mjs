@@ -48,9 +48,9 @@ export async function prepareDeviceHandoff({ manifestFile, webDirectory, outputD
     const matrix = JSON.parse(readFileSync(path.join(root, 'config/browser-release-matrix.json'), 'utf8'));
     const targets = matrix.targets.map(target => ({
         id: target.id,
-        deviceGate: target.browser === 'safari' ? 'macos-14-real-safari' : 'native-amd64-minimum-browsers',
+        deviceGate: target.browser === 'safari' ? 'macos-15-real-safari' : 'native-amd64-minimum-browsers',
         browserPolicy: target.versionPolicy || 'exact', version: target.version,
-        execution: target.browser === 'safari' ? 'real Safari on macOS 14; not Playwright WebKit' : 'native amd64; not emulation',
+        execution: target.browser === 'safari' ? 'real Safari on macOS 15; not Playwright WebKit' : 'native amd64; not emulation',
     }));
     targets.push({ id: 'representative-mobile', deviceGate: 'representative-mobile',
         execution: 'owner-selected physical phone/tablet; desktop viewport emulation does not qualify' });

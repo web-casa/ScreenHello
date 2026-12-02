@@ -29,7 +29,7 @@ ScreenHello 将本地图片、粘贴图片或屏幕截图放入可配置画布�
 
 1. 独立站点：`src/main.jsx` 将 `App` 挂载到 `index.html#root`，由 `pnpm dev` 或 `pnpm build` 使用。
 2. React 组件库：`src/index.js` 导出 `ImageBeautifier`，由 `pnpm build:lib` 构建到 `lib/`。
-3. 桌面 PoC：`desktop/index.html` 与 `src/desktop/` 复用同一编辑器，`src/platform/desktopPlatform.js` 和 `src-tauri/` 提供 Tauri 2 原生适配；Phase 9.3 已取得三平台自动技术 Gate 证据，当前产物仍为无签名测试包。跨平台 Phase 2 已配置 Linux、macOS、Windows 的 x64/arm64 六目标原生候选，Phase 3 已把 AVIF/WebP/PNG scalar Worker/WASM、严格本地资源协议、CSP 和 runtime evidence 接入 Gate，Phase 4 再把截图权限能力接入，Phase 5 追加非破坏性本地状态标记、Windows current-user/拒绝降级策略和 lifecycle evidence，Phase 6 将当时 schema v7 的签名、公证、更新信任根和 provenance 准备状态接入 Gate，Phase 7 至 Phase 10 依次增加 macOS ARM64、macOS Intel、Windows x64 与 Windows ARM64 的独立签名候选。Phase 11 定义 Linux x64/arm64 无签名 DEB 输入汇总为受保护的 APT `Release`/`InRelease` 签名候选；Phase 12 增加内部客户端 `.gpg`/`.asc` 信任包、可选双键重叠和撤销响应；Phase 13 增加最小 OIDC/GitHub SLSA provenance 和 Sigstore bundle 记录；Phase 14 定义 checksum 覆盖的本地预检/严格 GitHub CLI 验证计划；Phase 15 增加最终候选重检、原子候选外收据和收据的本地关联重验证；Phase 16 增加候选绑定的平台人工验收计划、未执行模板和 evidence 复核；Phase 17 汇总五份受保护候选的人工记录为同一 immutable SHA 的六平台复核；Phase 18 将当前契约升至 schema v19，并在完整复核后把汇总计划与五份 record 哈希固定为候选外本地发布审查档案。PR 跑三项基础 Gate，手动触发跑六项；当前工作树没有新的远端候选、签名、attestation、收据、平台验收或公开发布证据，详见[跨平台桌面 Phase 18](./desktop-cross-platform-phase-18.md)。
+3. 桌面 PoC：`desktop/index.html` 与 `src/desktop/` 复用同一编辑器，`src/platform/desktopPlatform.js` 和 `src-tauri/` 提供 Tauri 2 原生适配；Phase 9.3 已取得三平台自动技术 Gate 证据，当前产物仍为无签名测试包。跨平台 Phase 2 已配置 Linux、macOS、Windows 的 x64/arm64 六目标原生候选，Phase 3 已把 AVIF/WebP/PNG scalar Worker/WASM、严格本地资源协议、CSP 和 runtime evidence 接入 Gate，Phase 4 再把截图权限能力接入，Phase 5 追加非破坏性本地状态标记、Windows current-user/拒绝降级策略和 lifecycle evidence，Phase 6 将当时 schema v7 的签名、公证、更新信任根和 provenance 准备状态接入 Gate，Phase 7 至 Phase 10 依次增加 macOS ARM64、macOS Intel、Windows x64 与 Windows ARM64 的独立签名候选。Phase 11 定义 Linux x64/arm64 无签名 DEB 输入汇总为受保护的 APT `Release`/`InRelease` 签名候选；Phase 12 增加内部客户端 `.gpg`/`.asc` 信任包、可选双键重叠和撤销响应；Phase 13 增加最小 OIDC/GitHub SLSA provenance 和 Sigstore bundle 记录；Phase 14 定义 checksum 覆盖的本地预检/严格 GitHub CLI 验证计划；Phase 15 增加最终候选重检、原子候选外收据和收据的本地关联重验证；Phase 16 增加候选绑定的平台人工验收计划、未执行模板和 evidence 复核；Phase 17 汇总五份受保护候选的人工记录为同一 immutable SHA 的六平台复核；Phase 18 将当前契约升至 schema v19，并在完整复核后把汇总计划与五份 record 哈希固定为候选外本地发布审查档案。PR 跑四项基础 Gate（`linux-x64`、`macos-x64`、`macos-arm64`、`windows-x64`），手动触发跑六项（公开仓另提供对称的 `.github/workflows/macos-arm64-dmg.yml` 与 `.github/workflows/macos-x64-dmg.yml` 测试 DMG 入口）；当前工作树没有新的远端候选、签名、attestation、收据、平台验收或公开发布证据，详见[跨平台桌面 Phase 18](./desktop-cross-platform-phase-18.md)。
 
 Phase 19 将当时契约升至 schema v20：它只在已复核的 Phase 18 档案基础上，重新关联五个候选中的 11 个 attested payload 及其 SHA-256，并把清单写入 bundle 与审查目录之外。清单不改变 `releaseReady=false`，当前仍没有新的远端候选、签名、attestation、收据、平台验收或公开发布证据，详见[跨平台桌面 Phase 19](./desktop-cross-platform-phase-19.md)。
 
@@ -108,23 +108,23 @@ Phase 19 再把已复核的 Phase 18 档案关联到五个候选、11 个 attest
 | 类别 | 选型 | 用途 |
 | --- | --- | --- |
 | UI 框架 | React 19.3.1 | 组件与生命周期；Compiler 未启用 |
-| 构建 | Vite 8.3.8、Rolldown、Oxc | 开发服务器、站点/库构建与稳定框架拆包（全部核心 JS chunk `< 500 kB`） |
+| 构建 | Vite 8.4.0、Rolldown、Oxc | 开发服务器、站点/库构建与稳定框架拆包（全部核心 JS chunk `< 500 kB`） |
 | 文档站 | Astro 7.4.13、Fumadocs 16.19.7、fumadocs-ui | 公开七语文档站 `/docs/*` 的静态生成、侧边栏与搜索壳 |
-| 状态 | MobX 7.1.7、mobx-react-lite 5.1.4 | 编辑器与美化选项的响应式状态 |
+| 状态 | MobX 7.1.8、mobx-react-lite 5.1.4 | 编辑器与美化选项的响应式状态 |
 | 画布 | LeaferJS 2.3.4 及插件 | 图层、选择器、缩放、拖拽、导出 |
 | 组件库 | Ant Design 6.7.2、cssinjs 2.1.2 | 按钮、抽屉、弹层、滑块、消息等 |
 | 样式 | Tailwind CSS 4.3.5、CSS | Vite plugin、布局、主题、局部组件样式 |
 | 图片裁剪 | 纯 React + Pointer Events + Canvas 2D（`cropGeometry.js`） | 按需懒加载裁剪弹窗（零第三方裁剪依赖，支持比例预设、缩放、键盘微调与撤销/重做） |
-| 图标/Emoji | mage-icons-react、自绘 SVG、Emoji Mart | 工具栏与 Emoji 选择器 |
+| 图标/Emoji | 零依赖自绘 SVG 图标集（`src/components/icons/glyphs.jsx`）、Emoji Mart | 工具栏与 Emoji 选择器（已移除测试版 `mage-icons-react` 与本地 patch） |
 | 工具 | nanoid、tinykeys、自研 `timing.js` | ID、快捷键、零依赖 `debounce`（含 `.cancel()`/`.flush()`）与 `maxBy`（已移除 `lodash`） |
 | 项目与批量容器 | fflate 0.8.3 | `.screenhello` / `.screenhello-preset` 编解码与批量导出 ZIP |
 | AVIF 编码 | @jsquash/avif 2.1.1 | scalar Worker/WASM 按需本地编码；不启用线程入口 |
 | WebP 回退编码 | @jsquash/webp 1.5.0 | Canvas 不返回 `image/webp` 时按需启用 scalar Worker/WASM；原生支持浏览器不加载 |
 | GIF 编码 | gifenc 1.0.3 (MIT) | 独立懒加载 Worker 中纯本地调色板量化与 `GIF89a` 编码；零外部依赖 |
 | PWA | vite-plugin-pwa 2.0.0、Workbox 7.4.1 | Web-only manifest、Service Worker、安装/更新生命周期与分层离线缓存 |
-| 类型与质量 | TypeScript 6.0.3 checkJs、ESLint 10.15.0 + `eslint-plugin-react-x` 5.30.6、Vitest 5.1.2、Playwright 1.62.1 | 公共类型、代码规范、单元、当前浏览器、golden 与 tarball consumer（Playwright 1.65.1 暂缓：上游 Firefox 159 对 `image/webp`/`image/avif` 的 `blob:` `<a download>` 改开新标签页而非触发 `download` 事件） |
+| 类型与质量 | TypeScript 6.0.3 checkJs、ESLint 10.16.0 + `eslint-plugin-react-x` 5.30.7、Vitest 5.1.2、Playwright 1.62.1 | 公共类型、代码规范、单元、当前浏览器、golden 与 tarball consumer（Playwright 1.65.1 暂缓：上游 Firefox 159 对 `image/webp`/`image/avif` 的 `blob:` `<a download>` 改开新标签页而非触发 `download` 事件） |
 | 发布验证 | axe-core 4.14、Selenium WebDriver 4.54 | 当前引擎 WCAG/本地优先检查与精确最低版本证据采集；不进入运行时产物 |
-| 桌面 PoC | Tauri API 2.12.5、CLI 2.12.6、Rust tauri 2.12.7、dialog 2.8.4、clipboard-manager 2.5.0、global-shortcut 2.4.1、single-instance 2.5.5、xcap 0.9.10 | 独立 WebView 壳、token 化原生文件/截图、图片剪贴板、固定系统入口、最小 capability/CSP 与原生 IPC smoke |
+| 桌面 PoC | Tauri API 2.12.5、CLI 2.12.6、Rust tauri 2.12.7、dialog 2.8.4、clipboard-manager 2.5.0、global-shortcut 2.4.1、single-instance 2.5.5、xcap 0.9.11 | 独立 WebView 壳、token 化原生文件/截图、图片剪贴板、固定系统入口、最小 capability/CSP 与原生 IPC smoke（Tauri 2.13.0 暂缓：等 `tauri-plugin-dialog` 适配 `gtk 0.19`） |
 
 ## 目录职责
 
