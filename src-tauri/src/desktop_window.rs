@@ -153,7 +153,7 @@ pub(crate) fn clamped_window_layout_scaled(
         1.0
     };
     let three_col_min_w = ((DESKTOP_THREE_COLUMN_MIN_WIDTH as f64) * effective_scale).ceil() as u32;
-    let max_inner_w = if avail_w >= three_col_min_w {
+    let max_inner_w = if work_area_size.0 >= three_col_min_w {
         avail_w
             .saturating_sub(WORK_AREA_MARGIN)
             .max(three_col_min_w)
@@ -173,10 +173,10 @@ pub(crate) fn clamped_window_layout_scaled(
     let next_inner_h = current_inner.1.min(max_inner_h).max(min_h);
     let next_outer_w = next_inner_w.saturating_add(outer_chrome.0);
     let next_outer_h = next_inner_h.saturating_add(outer_chrome.1);
-    let offset_x = work_area_size.0.saturating_sub(next_outer_w) / 2;
-    let offset_y = work_area_size.1.saturating_sub(next_outer_h) / 2;
-    let pos_x = work_area_origin.0.saturating_add(offset_x as i32);
-    let pos_y = work_area_origin.1.saturating_add(offset_y as i32);
+    let offset_x = (work_area_size.0 as i64 - next_outer_w as i64) / 2;
+    let offset_y = (work_area_size.1.saturating_sub(next_outer_h) / 2) as i64;
+    let pos_x = (work_area_origin.0 as i64 + offset_x) as i32;
+    let pos_y = (work_area_origin.1 as i64 + offset_y) as i32;
     Some(((next_inner_w, next_inner_h), (pos_x, pos_y)))
 }
 
@@ -226,6 +226,13 @@ mod tests {
         assert!(h + 28 <= 709);
         assert_eq!(x, 0);
         assert!(y >= 25);
+
+        // Same guarantee on Windows 1024x768 displays where DWM adds 16px invisible
+        // resize borders (outer_chrome.0 == 16): client width stays 1024px centered at x = -8.
+        let win_1024 = clamped_window_layout((1280, 800), (16, 39), (0, 0), (1024, 720))
+            .expect("Windows 1024x768 display should keep 1024px client width");
+        assert_eq!(win_1024.0 .0, 1024);
+        assert_eq!(win_1024.1 .0, -8);
 
         // Same guarantee at 150% DPI (1536 physical == 1024 logical CSS pixels).
         let hidpi = clamped_window_layout_scaled((1920, 1200), (0, 42), (0, 0), (1536, 816), 1.5)
