@@ -126,10 +126,10 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-  safari-macos-14:
+  safari-macos-15:
     if: ${{ !inputs.firefox_only && !inputs.memory_firefox_probe }}
-    name: safari-macos-14
-    runs-on: macos-14
+    name: safari-macos-15
+    runs-on: macos-15
     timeout-minutes: 40
 
     steps:
@@ -166,15 +166,15 @@ jobs:
         run: sudo safaridriver --enable
 
       - name: Record Apple environment
-        run: echo "SCREENHELLO_SAFARI_ENVIRONMENT=GitHub-hosted macos-14 / macOS $(sw_vers -productVersion)" >> "$GITHUB_ENV"
+        run: echo "SCREENHELLO_SAFARI_ENVIRONMENT=GitHub-hosted macos-15 / macOS $(sw_vers -productVersion)" >> "$GITHUB_ENV"
 
       - name: Run real Safari smoke
         env:
-          SCREENHELLO_BROWSER_TARGET: safari-macos-14
+          SCREENHELLO_BROWSER_TARGET: safari-macos-15
           SCREENHELLO_RELEASE_BASE_URL: http://127.0.0.1:4197
-          SCREENHELLO_BROWSER_SOURCE: github-actions/macos-14/safaridriver
+          SCREENHELLO_BROWSER_SOURCE: github-actions/macos-15/safaridriver
           SCREENHELLO_BROWSER_EXECUTION: github-hosted-macos
-          SCREENHELLO_RUNNER_LABEL: macos-14
+          SCREENHELLO_RUNNER_LABEL: macos-15
           SCREENHELLO_TRUSTED_SAFARI: 'true'
           SCREENHELLO_RELEASE_CANDIDATE: ${{ github.sha }}
         run: pnpm test:release:minimum-browser
@@ -191,11 +191,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: web-release-safari-macos-14-${{ github.sha }}
+          name: web-release-safari-macos-15-${{ github.sha }}
           path: |
-            artifacts/release/browser-matrix/safari-macos-14.json
-            artifacts/release/browser-matrix/safari-macos-14-batch-*.zip
-            artifacts/release/browser-matrix/safari-macos-14-continuous-*.avif
+            artifacts/release/browser-matrix/safari-macos-15.json
+            artifacts/release/browser-matrix/safari-macos-15-batch-*.zip
+            artifacts/release/browser-matrix/safari-macos-15-continuous-*.avif
             artifacts/release/browser-matrix/candidate.json
             ${{ runner.temp }}/screenhello-preview.log
             ${{ runner.temp }}/safari-webdriver-logs

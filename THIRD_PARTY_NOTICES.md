@@ -282,7 +282,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 <!-- license:tempfile-mit:end -->
 
-## xcap 0.9.10
+## xcap 0.9.11
 
 - Project: <https://github.com/nashaofu/xcap>
 - Copyright: Copyright 2024 nashaofu

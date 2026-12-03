@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { supportImg } from '@utils/utils';
+import { hasOpenOverlay, isEditableTarget } from '@utils/domEvents';
 
 export default (toPaste, runtime) => {
     const paste = useRef(toPaste);
@@ -10,7 +11,7 @@ export default (toPaste, runtime) => {
 
     useEffect(() => {
         const getPaste = async (e) => {
-            if (!runtime.isActive) return;
+            if (!runtime.isActive || isEditableTarget(e.target) || hasOpenOverlay()) return;
             const data = e.clipboardData;
             if (!data || !data.items) return;
             const items = Array.from(data.items).filter((e) =>

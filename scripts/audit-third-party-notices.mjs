@@ -56,8 +56,8 @@ if (!hasLockedCargoPackage('getrandom', '0.3.4')
 if (!notice.includes('## getrandom 0.3.4') || !notice.includes('opaque, process-local screenshot source tokens')) {
     fail('getrandom-notice-invalid');
 }
-if (!hasLockedCargoPackage('xcap', '0.9.10')
-    || !notice.includes('## xcap 0.9.10')
+if (!hasLockedCargoPackage('xcap', '0.9.11')
+    || !notice.includes('## xcap 0.9.11')
     || !notice.includes('Copyright 2024 nashaofu')
     || !notice.includes('The Apache License 2.0 terms are reproduced once')) {
     fail('xcap-apache-notice-invalid');
@@ -131,7 +131,7 @@ console.log(JSON.stringify({
         'tauri-plugin-dialog@2.8.4 / tauri-plugin-clipboard-manager@2.5.0 / tauri-plugin-global-shortcut@2.4.1 / tauri-plugin-single-instance@2.5.5 (MIT selected)',
         'getrandom@0.3.4 (MIT selected)',
         'tempfile@3.27.0 (MIT selected)',
-        'xcap@0.9.10 (Apache-2.0)',
+        'xcap@0.9.11 (Apache-2.0)',
         'vite-plugin-pwa@2.0.0',
         ...workboxPackages,
         'selenium-webdriver@4.54.0 (development only)',

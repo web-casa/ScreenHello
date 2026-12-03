@@ -1,13 +1,26 @@
 # Changelog
 
-- 修复桌面打包时启动背景内联 CSS 触发 CSP nonce，导致菜单黑字透明、尺寸浮层穿透和导出抽屉透明的问题；新增生产 CSP 主题与弹层回归。
+ScreenHello 的重要用户可见变化记录在这里。
 
-ScreenHello 的重要用户可见变化记录在这里。版本采用何种 SemVer 起点将在首次公共发布前确认；在此之前所有条目保留在 `Unreleased`。
+## [Unreleased]
 
-## Unreleased
+## [1.1.2] - 2026-12-03
 
 ### Added
 
+- macOS `x86_64`（Intel）桌面支持与签名公证交付：
+  - 新增公开仓库 `macOS x64 DMG` 独立签名、公证与 Gatekeeper 校验工作流（`macos-15-intel`，`LSMinimumSystemVersion=11.0`），并将 `macos-x64` 纳入 PR 自动门禁；
+  - 新增本地 `x86_64` / Universal 构建命令、零依赖 macOS 成品包验签脚本 `scripts/verify-macos-x64-vm-bundle.sh` 与测试指南；
+  - `ScreenCaptureKit` 原生探针脚本支持纯 Apple Command Line Tools（无完整 `Xcode.app`）环境的工具链元数据回退。
+- 跨平台桌面质量与商店认证增强（`1.1.2` / MSIX `1.1.2.0`）：
+  - Linux 无 DRI3/DRM 渲染节点环境自动禁用 WebKitGTK DMABUF 与合成器兜底，修复无硬件加速 X11 会话首屏黑屏；
+  - Windows / macOS 原生窗口标题栏随应用深浅主题实时同步（新增受限 `desktop_set_theme` IPC）；
+  - 启动时按显示器工作区（扣除任务栏/Dock/面板）自动夹紧初始窗口尺寸，避免 `1280×800` / 150% DPI 小屏底部被遮挡；
+  - Windows 可执行文件嵌入标准 `PerMonitorV2` DPI 感知与 `longPathAware` Win32 清单，消除 WACK `DPIAwarenessValidation` 告警；
+  - 统一拦截打开模态框/抽屉期间的画布粘贴与全局快捷键穿透（含 `Ctrl+V`、`Delete/Backspace`、`Ctrl+Z/S/O/C`），并移除欢迎页大按钮原生 `title` 防止 WebKitGTK 卸载后残留提示气泡。
+- 本地隐私脱敏遮罩与快捷隐私预设：新增独立脱敏工具（纯色 / 45° 保密斜纹 / 磨砂遮罩）、8 套快捷隐私与聚光预设，支持与模糊、马赛克无损互转及完整 7 语言本地化。
+- Microsoft Store 双架构 MSIX 候选管线（目标 `1.1.1.0`，`x64` + `arm64`）：回流固定 WebView2 Runtime 校验、MakeAppx 打包解包核验与 PowerShell 5.1 签名验证修复。
+- 零依赖本地 SVG 图标体系：移除 `mage-icons-react` beta 依赖与 React 19 override 补丁，减小组件库产物体积。
 - 代码美化卡片 v2：内置离线语法高亮（14 种语言 + 自动检测、6 套主题、终端/浏览器窗口样式）、行范围高亮（如 `2, 4-6`）与 `+/-` Diff 差异行高亮，支持重编辑并随 `.screenhello` 归档与撤销栈无损还原。
 - 3D 透视引擎与升级尺寸面板：左侧新增 8 套实时缩略图 3D 透视预设及自定义 X/Y/Z 旋转与透视距离，自动与位图设备外框互斥；尺寸面板新增 `1.618:1` 黄金比例及 OG `1200×630`、Product Hunt、小红书、LinkedIn 等社媒尺寸，支持 3D 静态导出与撤销。
 - 18 套内置场景模板库：按需懒加载，覆盖 3D 电影感、产品发布、代码展示、社交卡片与移动展示，保留用户原图、单步原子应用且一步撤销。
@@ -66,6 +79,7 @@ ScreenHello 的重要用户可见变化记录在这里。版本采用何种 SemV
 
 ### Fixed
 
+- 修复桌面打包时启动背景内联 CSS 触发 CSP nonce，导致菜单黑字透明、尺寸浮层穿透和导出抽屉透明的问题；新增生产 CSP 主题与弹层回归。
 - 项目保存期间继续编辑时，新修改保持“未保存”；打开项目后的缓存写入不再覆盖新名称或清除新修改，风格预设保存使用同一时刻的配置快照。
 - 桌面关闭窗口和应用退出统一检查未保存内容，支持保存、不保存、取消；保存失败或仍有新修改时保留编辑器。
 - 连续选择预设或切换项目时忽略过期的异步结果；文件选择器在运行时销毁后返回的句柄仍会释放。
@@ -88,4 +102,5 @@ ScreenHello 的重要用户可见变化记录在这里。版本采用何种 SemV
 - 本地资源、项目归档、SVG、背景 URL、Service Worker 缓存和公开晋级内容使用 fail-closed 校验。
 - 桌面 CI 的 Corepack bootstrap 现在为每个 job 创建随机临时 home，禁用 checkout 中的 `.corepack.env`、last-known-good 查询和 inherited integrity-key override，并把同一隔离 home 传给后续步骤；审计会拒绝 workflow 对 Corepack 安全环境的覆盖。它不运行签名或发布。
 
-[Unreleased]: https://github.com/web-casa/ScreenHello/commits/main
+[Unreleased]: https://github.com/web-casa/ScreenHello/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/web-casa/ScreenHello/releases/tag/v1.1.2

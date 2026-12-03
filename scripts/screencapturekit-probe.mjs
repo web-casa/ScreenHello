@@ -36,14 +36,41 @@ export function probeCompileArguments(arch, output) {
         '-framework', 'ScreenCaptureKit', '-framework', 'CoreGraphics', source, '-o', output];
 }
 const sha256 = async (file) => createHash('sha256').update(await readFile(file)).digest('hex');
+const defaultSpawn = (command, args, timeout = 120_000) => (
+    spawnSync(command, args, { encoding: 'utf8', timeout, maxBuffer: 1024 * 1024 })
+);
 function run(command, args, timeout = 120_000) {
-    const result = spawnSync(command, args, { encoding: 'utf8', timeout, maxBuffer: 1024 * 1024 });
+    const result = defaultSpawn(command, args, timeout);
     if (result.error || result.status !== 0) {
         // Toolchain diagnostics only; capture-process output has a separate strict parser.
         if (result.stderr) console.error(result.stderr.slice(0, 4000));
         throw new Error(`sck-probe-command-failed:${path.basename(command)}`);
     }
     return result.stdout.trim();
+}
+export function resolveDeveloperToolsVersion(exec = defaultSpawn) {
+    const xcode = exec('xcodebuild', ['-version']);
+    const xcodeText = typeof xcode?.stdout === 'string' ? xcode.stdout.trim() : '';
+    if (!xcode?.error && xcode?.status === 0 && xcodeText) return xcodeText;
+
+    const cltPkg = exec('pkgutil', ['--pkg-info=com.apple.pkg.CLTools_Executables']);
+    const cltOutput = typeof cltPkg?.stdout === 'string' ? cltPkg.stdout : '';
+    const cltMatch = !cltPkg?.error && cltPkg?.status === 0
+        ? cltOutput.match(/^version:\s*([0-9A-Za-z._-]{1,64})\s*$/m)
+        : null;
+    if (cltMatch) return `Command Line Tools ${cltMatch[1]}`;
+
+    const swiftc = exec('xcrun', ['--sdk', 'macosx', 'swiftc', '-version']);
+    const swiftLine = typeof swiftc?.stdout === 'string'
+        ? swiftc.stdout.split(/\r?\n/).map((line) => line.trim()).find(Boolean) || ''
+        : '';
+    if (!swiftc?.error && swiftc?.status === 0 && swiftLine.includes('Swift version')
+        && !swiftLine.includes('/') && !swiftLine.includes('\\') && swiftLine.length <= 160) {
+        return `Command Line Tools (${swiftLine})`;
+    }
+
+    if (xcode?.stderr) console.error(String(xcode.stderr).slice(0, 4000));
+    throw new Error('sck-probe-command-failed:xcodebuild');
 }
 async function main() {
     const { values } = parseArgs({ options: { output: { type: 'string' }, 'capture-main-display': { type: 'boolean', default: false } } });
@@ -55,7 +82,7 @@ async function main() {
     const evidence = {
         schemaVersion: 1, releaseReady: false, minimumMacOS: PROBE_MINIMUM_MACOS,
         sourceSha256: await sha256(source), runnerSha256: await sha256(fileURLToPath(import.meta.url)), osVersion: run('sw_vers', ['-productVersion']),
-        xcode: run('xcodebuild', ['-version']), sdk: run('xcrun', ['--sdk', 'macosx', '--show-sdk-version']),
+        xcode: resolveDeveloperToolsVersion(), sdk: run('xcrun', ['--sdk', 'macosx', '--show-sdk-version']),
         builds: [], hostArch: process.arch, consentGuard: 'not-run', capture: { status: 'not-run' }, productionIntegration: 'not-run',
     };
     try {

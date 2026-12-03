@@ -2,8 +2,7 @@
  * Leafer 编辑器内嵌图标的 data-URI（图标体系 M2.9 的 URL 形态补充）。
  *
  * Leafer 的 rotatePoint 图片填充与 Cursor.set 自定义光标只接受 URL，
- * 无法直接渲染 mage-icons-react 的 React 组件，因此这里用图标库同源的
- * path 数据（mage-icons/stroke 24×24 网格）生成内联 SVG data-URI，
+ * 无法直接渲染 React SVG 组件，因此这里以同网格（24×24）路径数据生成内联 SVG data-URI，
  * 颜色遵循 design.md 的电光蓝强调色，替代原二进制 PNG 资产
  * （rotate.png / pencil.png）。
  */

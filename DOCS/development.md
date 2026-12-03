@@ -37,8 +37,13 @@ pnpm dev
 | `pnpm preview` | 预览站点构建 | 需要先有 `dist/` |
 | `pnpm desktop:web:build` | 构建 Tauri 专用前端，不注册 PWA | `dist-desktop/` |
 | `pnpm desktop:check` | locked Cargo check | `src-tauri/target/` |
+| `pnpm desktop:check:macos-x64` | 针对 `x86_64-apple-darwin` 的 locked Cargo check（需先安装对应 Rust target） | `src-tauri/target/x86_64-apple-darwin/` |
 | `pnpm desktop:test:rust` | Rust payload、文件/截图边界、系统事件与原子写入单测 | `src-tauri/target/` |
+| `pnpm desktop:test:rust:macos-x64` | 针对 `x86_64-apple-darwin` 运行 Rust 单元测试（需 Intel macOS 或 Rosetta 2） | `src-tauri/target/x86_64-apple-darwin/` |
 | `pnpm desktop:build` | Tauri release build，显式不生成安装包 | `src-tauri/target/release/screenhello-desktop`（Linux） |
+| `pnpm desktop:build:macos-x64` | 在 macOS 上交叉/原生编译 `x86_64-apple-darwin` 无安装包可执行文件（固定 `MACOSX_DEPLOYMENT_TARGET=11.0`） | `src-tauri/target/x86_64-apple-darwin/release/screenhello-desktop` |
+| `pnpm desktop:bundle:macos-x64` | 在 macOS 上构建无签名 `x86_64-apple-darwin` 测试 DMG（固定 `MACOSX_DEPLOYMENT_TARGET=11.0`） | `src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/` |
+| `pnpm desktop:bundle:macos-universal` | 在 macOS 上构建无签名 `universal-apple-darwin` 测试 DMG（固定 `MACOSX_DEPLOYMENT_TARGET=11.0`） | `src-tauri/target/universal-apple-darwin/release/bundle/dmg/` |
 | `pnpm desktop:test:runtime` | Linux Xvfb/WebKitWebDriver 的 AVIF/WebP/PNG Worker/WASM、截图能力/未授权拒绝、非破坏性本地状态标记、示例导入、剪贴板、快捷键/托盘状态与单实例 smoke；成功截图仅限交互模式 | 无提交产物 |
 | `pnpm audit:desktop:codecs` | 检查桌面前端的三份 codec Worker/WASM 资产、哈希链接与大小边界 | 无 |
 | `pnpm audit:desktop:contract` | 检查桌面版本、六目标、生命周期与 schema v24 发布信任契约 | 无 |
@@ -83,7 +88,7 @@ pnpm dev
 
 AVIF 的 production Worker/WASM/CSP/取消复核使用 `tests/spikes/avif/`。先按该目录的 Vite 配置构建并在独立端口 preview，再运行 `verify-production.mjs`；4 MP 重复内存/时间基准由 `benchmark-production.mjs` 显式执行，不并入每次普通 E2E。AVIF 源码升级后必须同时复跑这两类验证和 `pnpm test:consumer`，不能只看开发服务器。
 
-macOS 签名候选需要先由管理员在私有仓库配置 macos-signing Environment 的分支限制和 reviewer，再分别从 main 发起 ARM64 或 Intel 的手动确认；两个 workflow 都固定该次候选 SHA，不读取任意 ref 输入。组织 Apple secrets 只应向这个私有仓库开放。
+macOS 签名候选需要先由管理员在私有仓库配置 macos-signing Environment 的分支限制和 reviewer，再分别从 main 发起 ARM64 或 Intel 的手动确认；两个 workflow 都固定该次候选 SHA，不读取任意 ref 输入。组织 Apple secrets 只应向这个私有仓库开放。对于公开仓库 `web-casa/ScreenHello`（`repository_id == '1353846676'`），另提供对称的测试 DMG 工作流 [`.github/workflows/macos-arm64-dmg.yml`](../.github/workflows/macos-arm64-dmg.yml) 与 [`.github/workflows/macos-x64-dmg.yml`](../.github/workflows/macos-x64-dmg.yml)；其中 `macos-x64-dmg.yml` 在 `macos-15-intel` 上隔离无凭据 `preflight` 与后续 `build`（需手动选择 `build-macos-x64-dmg` 或推送至 `build/macos-x64-dmg`），并固定 `MACOSX_DEPLOYMENT_TARGET=11.0` 输出可由 Intel Mac / macOS 14 x86-64 VM 安装验收的签名公证 DMG。虚拟机内的零依赖验包步骤与验收清单见 [macOS x86-64 测试指南](./macos-x64-test-guide.md)（[`scripts/verify-macos-x64-vm-bundle.sh`](../scripts/verify-macos-x64-vm-bundle.sh)）。
 
 Windows x64/ARM64 签名候选同样需要先由管理员配置 `windows-signing` Environment 的分支限制和 reviewer，再从 main 明确确认。两条链路只读取 `WINDOWS_CERTIFICATE` 与非空的 `WINDOWS_CERTIFICATE_PASSWORD`，临时导入 CurrentUser 证书库并在完成或失败时清理；ARM64 还固定 `windows-11-arm`、`aarch64-pc-windows-msvc` 和原生 SignTool 优先策略。不要从 macOS P12 的空密码设置推断 Windows PFX 密码。两类远端 workflow 均尚未运行，边界见[跨平台桌面 Phase 10](./desktop-cross-platform-phase-10.md)。
 

@@ -28,6 +28,7 @@ const expectEqual = (actual, expected, id) => {
 expectEqual(packageJson.devDependencies?.['@tauri-apps/api'], '2.12.5', 'tauri-api-version-not-pinned');
 expectEqual(packageJson.devDependencies?.['@tauri-apps/cli'], '2.12.6', 'tauri-cli-version-not-pinned');
 expectEqual(packageJson.devDependencies?.['@tauri-apps/plugin-clipboard-manager'], '2.5.0', 'tauri-clipboard-version-not-pinned');
+expectEqual(cargoToml.match(/^rust-version\s*=\s*"(?<version>[^"]+)"\s*$/mu)?.groups?.version, '1.90', 'desktop-rust-msrv-not-pinned');
 const desktopCargoVersion = cargoToml.match(/^version\s*=\s*"(?<version>[^"]+)"\s*$/mu)?.groups?.version;
 const desktopLockVersion = cargoLock.match(/\[\[package\]\]\s*\nname = "screenhello-desktop"\s*\nversion = "(?<version>[^"]+)"/u)?.groups?.version;
 expectEqual(config.version, packageJson.version, 'desktop-tauri-version-source-mismatch');
@@ -49,6 +50,7 @@ const expectedCommands = [
     'desktop_open_help',
     'desktop_state_status',
     'desktop_set_locale',
+    'desktop_set_theme',
     'desktop_pick_files',
     'desktop_read_file',
     'desktop_choose_save_file',
@@ -75,6 +77,7 @@ const expectedPermissions = [
     'allow-desktop-open-help',
     'allow-desktop-state-status',
     'allow-desktop-set-locale',
+    'allow-desktop-set-theme',
     'allow-desktop-pick-files',
     'allow-desktop-read-file',
     'allow-desktop-choose-save-file',
@@ -394,7 +397,7 @@ if (/println!|dbg!|\.emit\s*\(/u.test(systemSource)
 }
 for (const dependency of [
     'getrandom = "=0.3.4"',
-    'libc = "=0.2.189"',
+    'libc = "=0.2.191"',
     'open = { version = "=5.4.5", features = ["shellexecute-on-windows"] }',
     'serde = { version = "=1.0.229", features = ["derive"] }',
     'serde_json = "=1.0.154"',
@@ -406,15 +409,34 @@ for (const dependency of [
     'tauri-plugin-single-instance = "=2.5.5"',
     'tauri-plugin-wdio-webdriver = { version = "=1.5.1", optional = true }',
     'tempfile = "=3.27.0"',
-    'xcap = { version = "=0.9.10", default-features = false }',
+    'xcap = { version = "=0.9.11", default-features = false }',
     'objc2-screen-capture-kit = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "SCShareableContent", "SCStream", "SCScreenshotManager", "block2", "objc2-core-foundation", "objc2-core-graphics"] }',
     'block2 = { version = "=0.6.2", optional = true }',
-    'objc2 = { version = "=0.6.4", optional = true }',
+    'objc2 = { version = "=0.6.5", optional = true }',
     'objc2-foundation = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "NSArray", "NSError"] }',
     'objc2-core-foundation = { version = "=0.3.2", optional = true }',
     'objc2-core-graphics = { version = "=0.3.2", default-features = false, features = ["CGWindow", "CGBitmapContext", "CGContext", "CGColorSpace", "CGImage"] }',
 ]) {
     if (!cargoToml.includes(dependency)) failures.push(`desktop-rust-version-not-pinned:${dependency.split(' ')[0]}`);
+}
+const parseSemverTuple = (version) => String(version || '').split('.').slice(0, 3).map((part) => Number.parseInt(part, 10) || 0);
+const isSemverAtLeast = (actual, minimum) => {
+    const a = parseSemverTuple(actual);
+    const b = parseSemverTuple(minimum);
+    for (let i = 0; i < 3; i += 1) {
+        if (a[i] !== b[i]) return a[i] > b[i];
+    }
+    return true;
+};
+for (const [crateName, minVersion] of [
+    ['tokio', '1.53.3'],
+    ['async-executor', '1.14.1'],
+    ['clipboard-win', '5.4.3'],
+]) {
+    const matches = [...cargoLock.matchAll(new RegExp(`\\[\\[package\\]\\]\\s*\\nname = "${crateName}"\\s*\\nversion = "([^"]+)"`, 'gu'))];
+    if (!matches.length || matches.some((match) => !isSemverAtLeast(match[1], minVersion))) {
+        failures.push(`desktop-cargo-lock-security-floor:${crateName}>=${minVersion}`);
+    }
 }
 for (const testDriverBoundary of [
     'default = []',
@@ -496,7 +518,7 @@ console.log(JSON.stringify({
         clipboard: '2.5.0',
         globalShortcut: '2.4.1',
         singleInstance: '2.5.5',
-        xcap: '0.9.10',
+        xcap: '0.9.11',
     },
     capability: capability.identifier,
     permissions: capability.permissions,

@@ -122,4 +122,10 @@ describe('desktop release workflow audit', () => {
     ])('fails closed for %s', (_name, mutate) => {
         expect(auditDesktopReleaseWorkflow(mutate(workflow), matrix)).not.toEqual([]);
     });
+
+    it('fails closed when macos-x64 is dropped from the PR gate matrix', () => {
+        const alteredMatrix = structuredClone(matrix);
+        alteredMatrix.candidateGate.prTargetIds = alteredMatrix.candidateGate.prTargetIds.filter((id) => id !== 'macos-x64');
+        expect(auditDesktopReleaseWorkflow(workflow, alteredMatrix)).toContain('desktop-workflow-generated-matrix-invalid');
+    });
 });

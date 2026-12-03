@@ -18,10 +18,12 @@ export const expectedGitHubActionsSupplyChain = Object.freeze({
         'macos-intel-signed-candidate.yml': 2,
         'macos-mas-universal-candidate.yml': 2,
         'macos-signed-candidate.yml': 2,
+        'macos-x64-dmg.yml': 2,
         'screencapturekit-adapter.yml': 0,
         'screencapturekit-probe.yml': 0,
         'web-release-browser-matrix.yml': 3,
         'windows-arm64-signed-candidate.yml': 2,
+        'windows-msix-store-candidate.yml': 2,
         'windows-signed-candidate.yml': 2,
     }),
 });

@@ -58,9 +58,10 @@ export const auditDesktopReleaseWorkflow = (source, matrix) => {
         const fullMatrix = desktopWorkflowMatrix(matrix, 'full');
         const prMatrix = desktopWorkflowMatrix(matrix, 'pr');
         gateTargets = [...fullTargets, ...prTargets];
-        if (fullTargets.length !== 6 || prTargets.length !== 3
-            || new Set(fullTargets.map(({ id }) => id)).size !== fullTargets.length
-            || !prTargets.every((target) => fullTargets.includes(target))
+        const fullTargetIds = new Set(fullTargets.map(({ id }) => id));
+        if (fullTargets.length !== 6 || prTargets.length !== 4
+            || fullTargetIds.size !== fullTargets.length
+            || !prTargets.every(({ id }) => fullTargetIds.has(id))
             || fullMatrix.include.length !== fullTargets.length
             || prMatrix.include.length !== prTargets.length
             || fullMatrix.include.some(({ target }, index) => target !== fullTargets[index].id)

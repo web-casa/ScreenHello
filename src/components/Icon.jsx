@@ -1,62 +1,48 @@
 /**
  * 图标统一映射层（M2.9）。
  *
- * 主图标源为 mage-icons-react（stroke 集，default 导出，仅接受 className，
- * 固定 24×24，使用 currentColor）。对 mage-icons 未提供的 13 个图标
- * （Square / SquareFill / Circle / Slash / Smile / Crop / Flip / Sunset /
- * Type / CodeXml / ImagePlay / ListCollapse）使用同网格（24×24、currentColor、
- * stroke 1.5、圆角端点）的自绘 SVG，保证视觉一致。
+ * 全部图标采用零外部依赖的本地 24×24 SVG 组件（currentColor、stroke 1.5、圆角端点），
+ * 视觉网格与风格完全一致，且不再依赖测试版第三方图标库与本地 patch。
  *
- * 统一 wrap() 包装层对外暴露与旧 Lucide 相同的调用方式：
+ * 统一 wrap() 包装层对外暴露统一调用方式：
  *   <Icon.X size={16} className aria-hidden onClick />
  * size（数字）通过外层 span 的内联宽高承载，内部 svg 以 w-full/h-full 撑满，
  * CSS 覆盖 svg 固定的 width/height 属性；aria-hidden 与事件透传到外层 span。
  */
 /* eslint-disable react-refresh/only-export-components -- default 导出是命名空间对象（<Icon.X />，M2.9 锁定的适配层 API），非单组件文件 */
 import { cn } from '@utils/utils';
-import { unwrapCallableDefault } from '@utils/moduleInterop';
-
-// --- mage-icons-react（stroke 集，default 导出）---
-import CameraIcon from 'mage-icons-react/stroke/CameraIcon';
-import CheckIcon from 'mage-icons-react/stroke/CheckIcon';
-import ArrowDownLeftIcon from 'mage-icons-react/stroke/ArrowDownLeftIcon';
-import ArrowsAllDirectionIcon from 'mage-icons-react/stroke/ArrowsAllDirectionIcon';
-import EditPenIcon from 'mage-icons-react/stroke/EditPenIcon';
-import RefreshReverseIcon from 'mage-icons-react/stroke/RefreshReverseIcon';
-import RefreshIcon from 'mage-icons-react/stroke/RefreshIcon';
-import ReloadIcon from 'mage-icons-react/stroke/ReloadIcon';
-import ChevronRightIcon from 'mage-icons-react/stroke/ChevronRightIcon';
-import ChevronDownIcon from 'mage-icons-react/stroke/ChevronDownIcon';
-import ChevronUpIcon from 'mage-icons-react/stroke/ChevronUpIcon';
-import ChevronLeftIcon from 'mage-icons-react/stroke/ChevronLeftIcon';
-import ZoomInIcon from 'mage-icons-react/stroke/ZoomInIcon';
-import ZoomOutIcon from 'mage-icons-react/stroke/ZoomOutIcon';
-import Box3dIcon from 'mage-icons-react/stroke/Box3dIcon';
-import LayoutGridIcon from 'mage-icons-react/stroke/LayoutGridIcon';
-import ImagePlusIcon from 'mage-icons-react/stroke/ImagePlusIcon';
-import ClipboardIcon from 'mage-icons-react/stroke/ClipboardIcon';
-import MaximizeIcon from 'mage-icons-react/stroke/MaximizeIcon';
-import ArrowUpRightIcon from 'mage-icons-react/stroke/ArrowUpRightIcon';
-import ArrowDownRightIcon from 'mage-icons-react/stroke/ArrowDownRightIcon';
-import DownloadIcon from 'mage-icons-react/stroke/DownloadIcon';
-import CopyIcon from 'mage-icons-react/stroke/CopyIcon';
-import SearchIcon from 'mage-icons-react/stroke/SearchIcon';
-import SettingsIcon from 'mage-icons-react/stroke/SettingsIcon';
-import ColorPickerIcon from 'mage-icons-react/stroke/ColorPickerIcon';
-import Trash2Icon from 'mage-icons-react/stroke/Trash2Icon';
-import MoonIcon from 'mage-icons-react/stroke/MoonIcon';
-
-// --- 自绘 SVG（mage-icons 未覆盖的图标，24×24 网格，currentColor）---
-const strokeProps = {
-    width: '24',
-    height: '24',
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 1.5,
-    strokeLinecap: 'round',
-    strokeLinejoin: 'round',
-};
+import { strokeProps } from './icons/strokeProps';
+import {
+    CameraGlyph,
+    CheckGlyph,
+    ArrowDownLeftGlyph,
+    ArrowsAllDirectionGlyph,
+    EditPenGlyph,
+    RefreshReverseGlyph,
+    RefreshGlyph,
+    ReloadGlyph,
+    ChevronRightGlyph,
+    ChevronDownGlyph,
+    ChevronUpGlyph,
+    ChevronLeftGlyph,
+    ZoomInGlyph,
+    ZoomOutGlyph,
+    Box3dGlyph,
+    LayoutGridGlyph,
+    ImagePlusGlyph,
+    ClipboardGlyph,
+    MaximizeGlyph,
+    ArrowUpRightGlyph,
+    ArrowDownRightGlyph,
+    DownloadGlyph,
+    CopyGlyph,
+    SearchGlyph,
+    SettingsGlyph,
+    ColorPickerGlyph,
+    Trash2Glyph,
+    MoonGlyph,
+    RedactGlyph,
+} from './icons/glyphs';
 
 // The upstream Sun SVG contains a fixed clipPath ID. The rays fit inside the
 // viewBox, so this equivalent ID-free glyph is safe across editor instances.
@@ -205,21 +191,20 @@ const EyeOffGlyph = ({ className }) => (
  * 包装任意图标（mage 或自绘）为统一 API。
  * size→外层 span 内联宽高；svg 以 w-full/h-full 撑满（CSS 覆盖固定 24×24）。
  */
-const wrap = (GlyphModule) => {
-    const Glyph = unwrapCallableDefault(GlyphModule);
-
-    return function WrappedIcon({ size, className, ...rest }) {
+const wrap = (Glyph) => (
+    function WrappedIcon({ size, className, style, ...rest }) {
+        const mergedStyle = size != null ? { width: size, height: size, ...style } : style;
         return (
             <span
                 className={cn('inline-flex items-center justify-center shrink-0 leading-none', className)}
-                style={size != null ? { width: size, height: size } : undefined}
+                style={mergedStyle}
                 {...rest}
             >
                 <Glyph className="block w-full h-full" />
             </span>
         );
-    };
-};
+    }
+);
 
 // 模糊：同心圆表示失焦
 const BlurGlyph = ({ className }) => (
@@ -253,58 +238,59 @@ const SpotlightGlyph = ({ className }) => (
 );
 
 export default {
-    Camera: wrap(CameraIcon),
-    Check: wrap(CheckIcon),
+    Camera: wrap(CameraGlyph),
+    Check: wrap(CheckGlyph),
     Square: wrap(SquareGlyph),
     SquareFill: wrap(SquareFillGlyph),
     Circle: wrap(CircleGlyph),
     Slash: wrap(SlashGlyph),
-    MoveDownLeft: wrap(ArrowDownLeftIcon),
-    Pencil: wrap(EditPenIcon),
+    MoveDownLeft: wrap(ArrowDownLeftGlyph),
+    Pencil: wrap(EditPenGlyph),
     Smile: wrap(SmileGlyph),
-    Undo: wrap(RefreshReverseIcon),
-    Redo: wrap(RefreshIcon),
+    Undo: wrap(RefreshReverseGlyph),
+    Redo: wrap(RefreshGlyph),
     Undo2: wrap(Undo2Glyph),
     Redo2: wrap(Redo2Glyph),
     Collapse: wrap(CollapseGlyph),
     Upload: wrap(UploadGlyph),
     Eye: wrap(EyeGlyph),
     EyeOff: wrap(EyeOffGlyph),
-    Reload: wrap(ReloadIcon),
-    ChevronRight: wrap(ChevronRightIcon),
-    ChevronDown: wrap(ChevronDownIcon),
-    ChevronUp: wrap(ChevronUpIcon),
-    ChevronLeft: wrap(ChevronLeftIcon),
-    RotateCcw: wrap(RefreshReverseIcon),
-    ZoomIn: wrap(ZoomInIcon),
-    ZoomOut: wrap(ZoomOutIcon),
-    Hand: wrap(ArrowsAllDirectionIcon),
+    Reload: wrap(ReloadGlyph),
+    ChevronRight: wrap(ChevronRightGlyph),
+    ChevronDown: wrap(ChevronDownGlyph),
+    ChevronUp: wrap(ChevronUpGlyph),
+    ChevronLeft: wrap(ChevronLeftGlyph),
+    RotateCcw: wrap(RefreshReverseGlyph),
+    ZoomIn: wrap(ZoomInGlyph),
+    ZoomOut: wrap(ZoomOutGlyph),
+    Hand: wrap(ArrowsAllDirectionGlyph),
     Crop: wrap(CropGlyph),
     FlipHorizontal2: wrap(FlipHorizontalGlyph),
     FlipVertical2: wrap(FlipVerticalGlyph),
     Sunset: wrap(SunsetGlyph),
-    Box: wrap(Box3dIcon),
-    LayoutGrid: wrap(LayoutGridIcon),
-    ImagePlus: wrap(ImagePlusIcon),
+    Box: wrap(Box3dGlyph),
+    LayoutGrid: wrap(LayoutGridGlyph),
+    ImagePlus: wrap(ImagePlusGlyph),
     Type: wrap(TypeGlyph),
     CodeXml: wrap(CodeGlyph),
-    ClipboardPaste: wrap(ClipboardIcon),
+    ClipboardPaste: wrap(ClipboardGlyph),
     ImagePlay: wrap(ImagePlayGlyph),
-    Maximize: wrap(MaximizeIcon),
+    Maximize: wrap(MaximizeGlyph),
     ListCollapse: wrap(ListCollapseGlyph),
-    ArrowUpRight: wrap(ArrowUpRightIcon),
-    ArrowDownRight: wrap(ArrowDownRightIcon),
-    Download: wrap(DownloadIcon),
-    ImageDown: wrap(DownloadIcon),
-    Copy: wrap(CopyIcon),
-    Settings2: wrap(SettingsIcon),
-    Pipette: wrap(ColorPickerIcon),
-    Trash2: wrap(Trash2Icon),
+    ArrowUpRight: wrap(ArrowUpRightGlyph),
+    ArrowDownRight: wrap(ArrowDownRightGlyph),
+    Download: wrap(DownloadGlyph),
+    ImageDown: wrap(DownloadGlyph),
+    Copy: wrap(CopyGlyph),
+    Settings2: wrap(SettingsGlyph),
+    Pipette: wrap(ColorPickerGlyph),
+    Trash2: wrap(Trash2Glyph),
     Sun: wrap(SunGlyph),
-    Moon: wrap(MoonIcon),
-    Magnifier: wrap(SearchIcon),
-    MessageCirclePlus: wrap(SearchIcon),
+    Moon: wrap(MoonGlyph),
+    Magnifier: wrap(SearchGlyph),
+    MessageCirclePlus: wrap(SearchGlyph),
     Blur: wrap(BlurGlyph),
     Mosaic: wrap(MosaicGlyph),
+    Redact: wrap(RedactGlyph),
     Spotlight: wrap(SpotlightGlyph),
 };

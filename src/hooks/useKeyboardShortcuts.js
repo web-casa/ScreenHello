@@ -1,18 +1,19 @@
 import { useEffect } from "react"
 import { tinykeys } from "tinykeys"
-import { isEditableTarget } from '@utils/domEvents';
+import { hasOpenOverlay, isEditableTarget } from '@utils/domEvents';
 
 export default function useKeyboardShortcuts(runtime) {
     useEffect(() => {
+        const isBlocked = (event) => !runtime.isActive || isEditableTarget(event.target) || hasOpenOverlay();
         const invoke = (id, { workspaceOnly = false } = {}) => (event) => {
-            if (!runtime.isActive || isEditableTarget(event.target)) return;
+            if (isBlocked(event)) return;
             if (workspaceOnly && !runtime.workspace.enabled) return;
             event.preventDefault();
             void runtime.commands.execute(id);
         };
         const unsubscribe = tinykeys(window, {
             "$mod+KeyS": event => {
-                if (!runtime.isActive || isEditableTarget(event.target)) return;
+                if (isBlocked(event)) return;
                 event.preventDefault();
                 if (runtime.workspace.enabled) void runtime.commands.execute('file.saveProject');
                 else void runtime.commands.downloadCurrentImage();
@@ -29,7 +30,7 @@ export default function useKeyboardShortcuts(runtime) {
             '$mod+Equal': invoke('view.zoomIn'),
             '$mod+Digit0': invoke('view.fitCanvas'),
         }, {
-            ignore: (event) => Boolean(event.isComposing) || isEditableTarget(event.target),
+            ignore: (event) => Boolean(event.isComposing) || isEditableTarget(event.target) || hasOpenOverlay(),
         });
         return unsubscribe;
     }, [runtime]);
