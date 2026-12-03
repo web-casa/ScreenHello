@@ -91,7 +91,7 @@ GitHub hosted Safari 验收通过手工 workflow 执行：
 gh workflow run web-release-browser-matrix.yml --ref '<release-candidate branch or tag>'
 ```
 
-workflow 在 `macos-14` 上执行系统 `safaridriver --enable`，由 Selenium 连接本机 Safari；不需要云凭据。若未来需要恢复精确 Safari 16.4 验收，应另外使用可固定该版本的 Apple 设备或可信浏览器云，并继续通过环境变量注入凭据，不能写入仓库。
+workflow 原先在 `macos-14` 上运行，因 GitHub 于 2026-11 退役 `macos-14` 镜像，当前 workflow 与 `config/browser-release-matrix.json` 已迁移至 `macos-15` 执行系统 `safaridriver --enable`，由 Selenium 连接本机 Safari；不需要云凭据。矩阵或锁文件更新后，旧 SHA 历史证据自动失效，新候选须重新采集。若未来需要恢复精确 Safari 16.4 验收，应另外使用可固定该版本的 Apple 设备或可信浏览器云，并继续通过环境变量注入凭据，不能写入仓库。
 
 收集同一候选提交的四个 JSON 后执行：
 

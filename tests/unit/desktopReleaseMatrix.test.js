@@ -19,9 +19,9 @@ describe('desktop release workflow matrix', () => {
         });
     });
 
-    it('keeps pull requests on the bounded three-target gate', () => {
+    it('keeps pull requests on the bounded four-target gate including macos-x64', () => {
         const prTargets = candidateTargets(matrix, 'pr').map(({ id }) => id);
-        expect(prTargets).toEqual(['linux-x64', 'macos-arm64', 'windows-x64']);
+        expect(prTargets).toEqual(['linux-x64', 'macos-x64', 'macos-arm64', 'windows-x64']);
         expect(desktopWorkflowMatrix(matrix, 'pr').include.map(({ target }) => target)).toEqual(prTargets);
     });
 

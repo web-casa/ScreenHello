@@ -127,6 +127,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --strict-peer-dependencies
 
+      - name: Install Playwright Chromium for consumer tests
+        run: pnpm exec playwright install --with-deps chromium
+
       - name: Web build
         run: pnpm build
 

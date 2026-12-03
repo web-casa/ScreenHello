@@ -10,7 +10,7 @@ Phase 9.3 最终公开候选 `4bbe72a1b7ed779375c9ac950219e98769a2bd77` 已取�
 
 - Node.js 24.x、pnpm 10.12.1：前端和构建工具，不进入桌面生产运行时。
 - `@tauri-apps/api` 2.12.5、`@tauri-apps/cli` 2.12.6。
-- `tauri` 2.12.7、`tauri-build` 2.7.6、`tauri-plugin-dialog` 2.8.4、`tauri-plugin-clipboard-manager` 2.5.0、`tauri-plugin-global-shortcut` 2.4.1、`tauri-plugin-single-instance` 2.5.5、`xcap` 0.9.10、`getrandom` 0.3.4（直接依赖）、`tempfile` 3.27.0、Rust MSRV 1.90+（对齐 Tauri 2.12 上游要求；当前本地与 CI 均以 Rust 1.96.0 验证，尚未在 1.90.0 单独验证；升级后旧 SHA 桌面发布证据失效需重新生成，且 `mac-app-store` / `screen-capture-kit` 与 Windows NSIS 产物结构需在对应平台 runner 复验）。
+- `tauri` 2.12.7、`tauri-build` 2.7.6、`tauri-plugin-dialog` 2.8.4、`tauri-plugin-clipboard-manager` 2.5.0、`tauri-plugin-global-shortcut` 2.4.1、`tauri-plugin-single-instance` 2.5.5、`xcap` 0.9.11、`getrandom` 0.3.4（直接依赖）、`tempfile` 3.27.0、`libc` 0.2.191、`objc2` 0.6.5、Rust MSRV 1.90+（对齐 Tauri 2.12 上游要求；`tauri 2.13.0` 因与 `tauri-plugin-dialog 2.8.4` 存在 `gtk-3` / `gtk-sys 0.18 vs 0.19` 冲突暂缓；当前本地与 CI 均以 Rust 1.96.0 验证，尚未在 1.90.0 单独验证；升级后旧 SHA 桌面发布证据失效需重新生成，且 `mac-app-store` / `screen-capture-kit` 与 Windows NSIS 产物结构需在对应平台 runner 复验）。
 - `Cargo.lock` 与 pnpm lockfile 一起提交，直接版本使用精确 pin。
 - release profile 启用 LTO、单 codegen unit、`opt-level=s`、abort panic 和 strip；Tauri 按 capability 删除未授权 command。
 

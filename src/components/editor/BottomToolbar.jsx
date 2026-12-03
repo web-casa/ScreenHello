@@ -10,9 +10,9 @@ import EmojiSelect from '@components/header/EmojiSelect';
 import { nanoid, cn } from '@utils/utils';
 import useStores from '@stores/useStores';
 
-const toolList = ['Square', 'SquareFill', 'Circle', 'Slash', 'MoveDownLeft', 'Pencil', 'Magnifier', 'Step', 'text', 'blur', 'mosaic', 'spotlight', 'Smile'];
+const toolList = ['Square', 'SquareFill', 'Circle', 'Slash', 'MoveDownLeft', 'Pencil', 'Magnifier', 'Step', 'text', 'blur', 'mosaic', 'redact', 'spotlight', 'Smile'];
 const primaryTools = ['Square', 'SquareFill', 'Circle', 'Slash', 'MoveDownLeft', 'Pencil'];
-const secondaryTools = ['Magnifier', 'Step', 'text', 'blur', 'mosaic', 'spotlight', 'Smile'];
+const secondaryTools = ['Magnifier', 'Step', 'text', 'blur', 'mosaic', 'redact', 'spotlight', 'Smile'];
 const toolLabels = {
     Square: '矩形',
     SquareFill: '实心矩形',
@@ -25,6 +25,7 @@ const toolLabels = {
     text: '文字',
     blur: '模糊',
     mosaic: '马赛克',
+    redact: '脱敏遮罩',
     spotlight: '聚光',
     Smile: '表情',
 };
@@ -38,6 +39,7 @@ const toolIcon = (item, nextStep) => {
     if (item === 'text') return <Icon.Type size={16} />;
     if (item === 'blur') return <Icon.Blur size={16} />;
     if (item === 'mosaic') return <Icon.Mosaic size={16} />;
+    if (item === 'redact') return <Icon.Redact size={16} />;
     if (item === 'spotlight') return <Icon.Spotlight size={16} />;
     const IconComp = Icon[item];
     return IconComp ? <IconComp size={16} /> : null;

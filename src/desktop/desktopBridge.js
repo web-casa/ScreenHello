@@ -3,10 +3,12 @@ import { DESKTOP_BRIDGE_EPOCH, createDesktopToken, isDesktopToken } from './desk
 import { localeOptions } from '../i18n/locales';
 
 let localeSequence = 0;
+let themeSequence = 0;
 let systemSubscriptionSequence = 0;
 
 export const DESKTOP_ENVIRONMENT_SCHEMA_VERSION = 1;
 const SUPPORTED_PLATFORMS = new Set(['linux', 'macos', 'windows']);
+const SUPPORTED_THEMES = new Set(['dark', 'light']);
 const SAFE_TOKEN = /^[a-zA-Z0-9._+-]{1,64}$/;
 
 const invalidEnvironment = () => new Error('desktop-environment-invalid');
@@ -118,6 +120,12 @@ export const setDesktopLocale = async (locale, invoke = tauriInvoke, { epoch = D
     if (!localeOptions.some(({ value }) => value === locale)) throw new Error('desktop-locale-invalid');
     localeSequence += 1;
     await invoke('desktop_set_locale', { locale, epoch, sequence: localeSequence });
+};
+
+export const setDesktopTheme = async (theme, invoke = tauriInvoke, { epoch = DESKTOP_BRIDGE_EPOCH } = {}) => {
+    if (typeof theme !== 'string' || !SUPPORTED_THEMES.has(theme)) throw new Error('desktop-theme-invalid');
+    themeSequence += 1;
+    await invoke('desktop_set_theme', { theme, epoch, sequence: themeSequence });
 };
 
 const normalizeSystemEvent = (value) => {
