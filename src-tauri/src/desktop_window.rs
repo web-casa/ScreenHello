@@ -4,6 +4,7 @@ use tauri::{PhysicalPosition, PhysicalSize, Theme, WebviewWindow};
 
 const DEFAULT_MIN_INNER_WIDTH: u32 = 960;
 const DEFAULT_MIN_INNER_HEIGHT: u32 = 640;
+const DESKTOP_THREE_COLUMN_MIN_WIDTH: u32 = 1024;
 const WORK_AREA_MARGIN: u32 = 16;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -118,21 +119,48 @@ pub fn configure_linux_webview_env() {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn clamped_window_layout(
     current_inner: (u32, u32),
     outer_chrome: (u32, u32),
     work_area_origin: (i32, i32),
     work_area_size: (u32, u32),
 ) -> Option<((u32, u32), (i32, i32))> {
+    clamped_window_layout_scaled(
+        current_inner,
+        outer_chrome,
+        work_area_origin,
+        work_area_size,
+        1.0,
+    )
+}
+
+pub(crate) fn clamped_window_layout_scaled(
+    current_inner: (u32, u32),
+    outer_chrome: (u32, u32),
+    work_area_origin: (i32, i32),
+    work_area_size: (u32, u32),
+    scale_factor: f64,
+) -> Option<((u32, u32), (i32, i32))> {
     if work_area_size.0 == 0 || work_area_size.1 == 0 {
         return None;
     }
-    let max_inner_w = work_area_size
-        .0
-        .saturating_sub(outer_chrome.0.saturating_add(WORK_AREA_MARGIN));
-    let max_inner_h = work_area_size
-        .1
-        .saturating_sub(outer_chrome.1.saturating_add(WORK_AREA_MARGIN));
+    let avail_w = work_area_size.0.saturating_sub(outer_chrome.0);
+    let avail_h = work_area_size.1.saturating_sub(outer_chrome.1);
+    let effective_scale = if scale_factor.is_finite() && scale_factor > 0.0 {
+        scale_factor
+    } else {
+        1.0
+    };
+    let three_col_min_w = ((DESKTOP_THREE_COLUMN_MIN_WIDTH as f64) * effective_scale).ceil() as u32;
+    let max_inner_w = if avail_w >= three_col_min_w {
+        avail_w
+            .saturating_sub(WORK_AREA_MARGIN)
+            .max(three_col_min_w)
+    } else {
+        avail_w.saturating_sub(WORK_AREA_MARGIN)
+    };
+    let max_inner_h = avail_h.saturating_sub(WORK_AREA_MARGIN);
     if max_inner_w == 0 || max_inner_h == 0 {
         return None;
     }
@@ -167,11 +195,12 @@ pub(crate) fn fit_main_window_to_work_area(window: &WebviewWindow) {
         outer.width.saturating_sub(inner.width),
         outer.height.saturating_sub(inner.height),
     );
-    if let Some(((width, height), (x, y))) = clamped_window_layout(
+    if let Some(((width, height), (x, y))) = clamped_window_layout_scaled(
         (inner.width, inner.height),
         chrome,
         (work_area.position.x, work_area.position.y),
         (work_area.size.width, work_area.size.height),
+        monitor.scale_factor(),
     ) {
         let _ = window.set_size(PhysicalSize::new(width, height));
         let _ = window.set_position(PhysicalPosition::new(x, y));
@@ -181,9 +210,28 @@ pub(crate) fn fit_main_window_to_work_area(window: &WebviewWindow) {
 #[cfg(test)]
 mod tests {
     use super::{
-        clamped_window_layout, should_disable_linux_gpu_compositing, DesktopTheme,
-        DesktopThemeState,
+        clamped_window_layout, clamped_window_layout_scaled, should_disable_linux_gpu_compositing,
+        DesktopTheme, DesktopThemeState,
     };
+
+    #[test]
+    fn preserves_three_column_desktop_breakpoint_on_1024px_displays() {
+        // Headless macOS VMs (e.g. 1024x768) have 1024px horizontal work area and
+        // 0px horizontal window chrome; clamping must not shave 16px down to 1008px
+        // and collapse the lg (>=1024px) desktop rails into compact drawers.
+        let layout = clamped_window_layout((1280, 800), (0, 28), (0, 25), (1024, 709))
+            .expect("1280x800 window should clamp to 1024px work area");
+        let ((w, h), (x, y)) = layout;
+        assert_eq!(w, 1024);
+        assert!(h + 28 <= 709);
+        assert_eq!(x, 0);
+        assert!(y >= 25);
+
+        // Same guarantee at 150% DPI (1536 physical == 1024 logical CSS pixels).
+        let hidpi = clamped_window_layout_scaled((1920, 1200), (0, 42), (0, 0), (1536, 816), 1.5)
+            .expect("HiDPI 1024-logical-px display should clamp without dropping below 1536px");
+        assert_eq!(hidpi.0 .0, 1536);
+    }
 
     #[test]
     fn clamps_default_window_inside_1280x800_windows_taskbar_work_area() {

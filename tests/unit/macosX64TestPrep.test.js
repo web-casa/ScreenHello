@@ -1,16 +1,31 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const scriptPath = fileURLToPath(new URL('../../scripts/verify-macos-x64-vm-bundle.sh', import.meta.url));
 const script = readFileSync(scriptPath, 'utf8');
 const guide = readFileSync(new URL('../../DOCS/macos-x64-test-guide.md', import.meta.url), 'utf8');
 
 describe('macOS x86-64 VM test preparation', () => {
     it('ships an executable zero-dependency Bash 3.2-compatible bundle verification script', () => {
-        const mode = statSync(scriptPath).mode;
-        expect(mode & 0o111).toBeGreaterThan(0);
+        if (process.platform === 'win32') {
+            // Windows NTFS statSync().mode does not expose POSIX execute bits on .sh files;
+            // verify the tracked Git index mode when running inside a Git checkout.
+            if (existsSync(path.join(repoRoot, '.git'))) {
+                const indexEntry = execFileSync(
+                    'git',
+                    ['ls-files', '--stage', '--', 'scripts/verify-macos-x64-vm-bundle.sh'],
+                    { cwd: repoRoot, encoding: 'utf8' },
+                ).trim();
+                expect(indexEntry.startsWith('100755 ')).toBe(true);
+            }
+        } else {
+            const mode = statSync(scriptPath).mode;
+            expect(mode & 0o111).toBeGreaterThan(0);
+        }
 
         // Compatible with macOS default Bash 3.2 and free of Node/Rust/Python dependencies.
         for (const forbidden of [
