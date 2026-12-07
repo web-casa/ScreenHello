@@ -85,8 +85,8 @@ describe('PWA build contract', () => {
             ...WEB_ICON_FILES.map(filename => [filename, 100]),
         ];
         const excluded = [
-            ['assets/demo-mobile-AbCd1234.webp', 53_404],
-            ['assets/demo-desktop-AbCd1234.webp', 162_160],
+            ['assets/demo-mobile-AbCd1234.webp', 58_366],
+            ['assets/demo-desktop-AbCd1234.webp', 142_896],
             ['assets/avif_enc-AbCd1234.wasm', 3_500_000],
             ['assets/avifEncoder.worker-AbCd1234.js', 22_000],
             ['assets/EmojiPicker-AbCd1234.js', 510_000],

@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createScreenHelloRuntime } from '../../src/stores/index.js';
 import { PRESET_BACKGROUNDS } from '../../src/utils/presetBackgrounds.js';
+import { PRESET_BACKGROUNDS as DESKTOP_PRESET_BACKGROUNDS, QUICK_PRESET_BACKGROUNDS as DESKTOP_QUICK_PRESET_BACKGROUNDS } from '../../src/utils/presetBackgroundsDesktop.js';
+import { desktopBackgroundBoundaryPlugin } from '../../config/desktopBackgroundBoundaryPlugin.mjs';
 import { normalizeOption, createDocument } from '../../src/utils/projectDocument.js';
 import { prepareWorkspaceImage } from '../../src/utils/imageValidation.js';
 import { createProjectArchive, createPresetArchive, readWorkspaceArchive } from '../../src/utils/workspaceArchive.js';
@@ -124,5 +128,45 @@ describe('local preset backgrounds', () => {
         await expect(createPresetArchive({ preset })).rejects.toThrow('background-asset-missing');
         const restored = await readWorkspaceArchive(await createPresetArchive({ preset, background: blob() }));
         expect(restored.preset.option.background).toBe('image_u22_v1'); expect(await restored.background.text()).toBe('image');
+    });
+
+    it('restricts desktop builds to the 3 project-generated backgrounds and redirects presetBackgrounds imports', () => {
+        expect(DESKTOP_PRESET_BACKGROUNDS.map(x => x.key)).toEqual(['image_n01_v1', 'image_n02_v1', 'image_n03_v1']);
+        expect(DESKTOP_QUICK_PRESET_BACKGROUNDS.map(x => x.key)).toEqual(['image_n01_v1', 'image_n02_v1', 'image_n03_v1']);
+        const desktopSource = readFileSync(new URL('../../src/utils/presetBackgroundsDesktop.js', import.meta.url), 'utf8');
+        expect(desktopSource).not.toMatch(/bg-(?:image|thumb)-u\d+/u);
+
+        const plugin = desktopBackgroundBoundaryPlugin();
+        const expectedTarget = path.resolve(fileURLToPath(new URL('../../src/utils/presetBackgroundsDesktop.js', import.meta.url)));
+        expect(plugin.resolveId('./presetBackgrounds')).toBe(expectedTarget);
+        expect(plugin.resolveId('@utils/presetBackgrounds')).toBe(expectedTarget);
+        expect(plugin.resolveId('../utils/presetBackgrounds.js')).toBe(expectedTarget);
+        expect(plugin.resolveId('./presetBackgroundsDesktop')).toBeNull();
+        expect(plugin.resolveId('./backgroundConfig')).toBeNull();
+    });
+
+    it('falls back legacy Web-only background keys cleanly to code-native gradients in desktop mode', async () => {
+        vi.resetModules();
+        vi.doMock('../../src/utils/presetBackgrounds.js', () => ({
+            PRESET_BACKGROUNDS: DESKTOP_PRESET_BACKGROUNDS,
+            QUICK_PRESET_BACKGROUNDS: DESKTOP_QUICK_PRESET_BACKGROUNDS,
+        }));
+        try {
+            const bgConfig = await import('../../src/utils/backgroundConfig.js');
+            const projectDoc = await import('../../src/utils/projectDocument.js');
+            expect(bgConfig.normalizeBackgroundKey('image_n01_v1')).toBe('image_n01_v1');
+            expect(bgConfig.normalizeBackgroundKey('image_u01_v1')).toBe('default_1');
+            expect(bgConfig.normalizeBackgroundKey('image_u22_v1')).toBe('default_1');
+            expect(bgConfig.isImageBackgroundKey('image_u22_v1')).toBe(false);
+            const normalized = projectDoc.normalizeOption({
+                background: 'image_u22_v1',
+                backgroundAssetId: 'legacy-asset',
+            });
+            expect(normalized.background).toBe('default_1');
+            expect(normalized.backgroundAssetId).toBeNull();
+        } finally {
+            vi.doUnmock('../../src/utils/presetBackgrounds.js');
+            vi.resetModules();
+        }
     });
 });
