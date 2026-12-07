@@ -122,9 +122,13 @@ The approved local DM0 sample pack additionally installs these bounded PNGs:
   from text descriptions, not downloaded stock photos or copies of a reference image.
 - `src/assets/backgrounds/bg-image-u01.webp` through `u22` and their thumbnails
   derive from 22 unique maintainer-provided images explicitly approved for use
-  in ScreenHello. This approval is recorded as project-use permission, not an
-  assertion of CC0, a third-party site license, or a new MIT license grant over
-  the supplied artwork. No additional attribution requirement was supplied.
+  in ScreenHello's Web deployment. This approval is recorded as project-use
+  permission for the Web site, not an assertion of CC0, a third-party site
+  license, or a new MIT license grant over the supplied artwork. Desktop builds
+  (`SCREENHELLO_TARGET=desktop`: DMG, NSIS, DEB, MSIX, and MAS) exclude `u01`–`u22`
+  at build time via `config/desktopBackgroundBoundaryPlugin.mjs` and only ship
+  the three project-generated backgrounds (`n01`–`n03`); legacy desktop projects
+  referencing `image_u01_v1`–`image_u22_v1` fall back to code-native gradients.
 - The [background manifest](src/assets/backgrounds/manifest.json) records source
   hashes, provenance categories and derivative hashes/dimensions. The full images
   preserve original dimensions; only thumbnails are cropped. Before any separate
@@ -147,14 +151,16 @@ The approved local DM0 sample pack additionally installs these bounded PNGs:
   colors are not redrawn. The SVG replaces the previous identity artwork and
   does not add a third-party icon pack.
   See [regeneration instructions](DOCS/development.md#品牌图标).
-- `src/assets/demo-mobile.webp` and `src/assets/demo-desktop.webp` are verbatim
-  maintainer-provided screenshots (`101.webp` and `102.webp`), approved for local
-  example use on 2026-09-08. They contain third-party Apple webpage artwork;
-  project-use approval is not an assertion of MIT/CC0 rights over that artwork.
-  Confirm redistribution permission before a separate public release. SHA-256:
-  mobile `209fed62c74603b0c874aca780d0d5115868946807d4f7a320118b6247c89c79`,
-  desktop `5a8548eb6272286fd4158b137332b26acec11ffa4d01b8258d1865aaac4ab0a7`.
-  No request to Apple or another third-party host occurs when loading them.
+- `src/assets/demo-mobile.webp` and `src/assets/demo-desktop.webp` are original
+  ScreenHello example screenshots of a fictional workspace UI ("Northstar"),
+  deterministically rendered from self-contained HTML/CSS/SVG via
+  `scripts/generate-demo-assets.mjs` (replaced on 2026-12-07 to remove the
+  historical third-party Apple webpage screenshots). No third-party stock,
+  brand, screenshot, or font asset is used, and no external request occurs when
+  loading them. They are distributed with this project under the repository's
+  MIT license. SHA-256:
+  mobile `666e77be6c95ac18816256dc908c5d893373f80931124bca725d0d4b3d96ab8a`,
+  desktop `bd9b77adc6a4d1640b5519b6a8b50343f1473958c39ce6a17d8f0125600ef557`.
 - `src/assets/demo.jpg` is the historical ScreenHello example illustration,
   retained for existing codec experiments; the welcome button no longer uses it.
 - `src/assets/ambient-import.webp` is a ScreenHello-specific decorative glass

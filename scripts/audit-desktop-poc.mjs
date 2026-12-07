@@ -505,6 +505,12 @@ const web = await scanBuild('dist', [
     // classify local traffic. Actual native commands/bridge globals stay banned.
 ], 'web-build-contains-desktop-runtime');
 const desktop = await scanBuild('dist-desktop', [/manifest\.webmanifest/u, /registerSW/u, /serviceWorker\.register/u], 'desktop-build-contains-pwa-runtime');
+const desktopFiles = await listFiles('dist-desktop');
+for (const file of desktopFiles) {
+    if (/\/bg-(?:image|thumb)-u\d+[^/]*\.webp$/u.test(file.replaceAll('\\', '/'))) {
+        failures.push(`desktop-build-contains-unverified-background:${file}`);
+    }
+}
 if (!web.files) failures.push('web-build-missing');
 if (!desktop.files) failures.push('desktop-build-missing');
 

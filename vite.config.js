@@ -10,6 +10,7 @@ import { createPwaOptions, normalizeWebBase } from './config/pwaConfig.js';
 import { upngCjsPlugin } from './config/upngCodecPlugin.mjs';
 import { radixCssPlugin, scopeLibraryRootSelectors, scopeRadixTokens } from './config/radixCss.mjs';
 import { libraryDeviceBoundaryPlugin } from './config/libraryDeviceBoundaryPlugin.mjs';
+import { desktopBackgroundBoundaryPlugin } from './config/desktopBackgroundBoundaryPlugin.mjs';
 import { devFaviconPlugin, readWebIconVersions, webFaviconPlugin } from './config/devFaviconPlugin.mjs';
 import { publicSitePlugin } from './config/seoPlugin.mjs';
 import { docsDevMiddleware } from './config/docsDevPlugin.mjs';
@@ -300,6 +301,8 @@ export default defineConfig({
     plugins: [
         // library 产物不带 Devices.css 位图设备素材（见 config/libraryDeviceBoundaryPlugin.mjs）
         ...(type === 'lib' ? [libraryDeviceBoundaryPlugin()] : []),
+        // 桌面产物仅打包项目原创自然背景（n01-n03），排除仅限 Web 站的 u01-u22 背景图
+        ...(desktopMode ? [desktopBackgroundBoundaryPlugin()] : []),
         ...(type === 'lib' || desktopMode ? [] : [codecPreloadHashPlugin()]),
         devFaviconPlugin(resolve('./src/assets/favicon.png')),
         ...(type === 'lib' || desktopMode ? [] : [webFaviconPlugin(resolve('./public'), webIconVersions)]),

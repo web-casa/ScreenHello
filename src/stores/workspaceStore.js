@@ -582,7 +582,7 @@ export class WorkspaceStore {
                 type: preparedImages[index].type,
                 name: preparedImages[index].name,
             }));
-            if (decoded.background) {
+            if (isImageBackgroundKey(doc.option.background) && decoded.background) {
                 await prepareWorkspaceImage(decoded.background, {
                     role: 'background-image',
                     platform: this.root.platform,
@@ -888,7 +888,7 @@ export class WorkspaceStore {
             if (isImageBackgroundKey(option.background) && !record.backgroundBlob) {
                 throw new Error('background-asset-missing');
             }
-            if (record.backgroundBlob) {
+            if (isImageBackgroundKey(option.background) && record.backgroundBlob) {
                 await prepareWorkspaceImage(record.backgroundBlob, {
                     role: 'background-image',
                     platform: this.root.platform,
@@ -1060,8 +1060,11 @@ export class WorkspaceStore {
             const { readWorkspaceArchive } = await loadArchiveTools();
             const decoded = await readWorkspaceArchive(file, { expectedKind: 'preset' });
             this._assertOperation(operation);
-            if (decoded.background) {
-                await prepareWorkspaceImage(decoded.background, {
+            const importedBackground = isImageBackgroundKey(decoded.preset?.option?.background)
+                ? decoded.background
+                : null;
+            if (importedBackground) {
+                await prepareWorkspaceImage(importedBackground, {
                     role: 'background-image',
                     platform: this.root.platform,
                 });
@@ -1073,9 +1076,9 @@ export class WorkspaceStore {
                 id,
                 name: preset.name,
                 preset,
-                backgroundBlob: decoded.background || null,
-                backgroundName: decoded.background?.name || null,
-                backgroundType: decoded.background?.type || null,
+                backgroundBlob: importedBackground || null,
+                backgroundName: importedBackground?.name || null,
+                backgroundType: importedBackground?.type || null,
             });
             this._assertOperation(operation);
             await Promise.all([this.refreshLibrary(), this.refreshStorage()]);
